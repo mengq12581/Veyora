@@ -309,6 +309,9 @@ namespace Veyora.Station6418.Domain.Archive
     /// </summary>
     public sealed class TraceHoleWriteRequest
     {
+        /// <summary>可选期望轮次标识；提供时必须与写入器 RunId 一致，防止跨件错绑。</summary>
+        public string ExpectedRunId { get; set; }
+
         /// <summary>孔位明细元数据。</summary>
         public TraceHoleRecord Hole { get; set; }
 
@@ -344,6 +347,12 @@ namespace Veyora.Station6418.Domain.Archive
     {
         /// <summary>本轮唯一标识。</summary>
         string RunId { get; }
+
+        /// <summary>本轮绑定的载具标识。</summary>
+        string CarrierId { get; }
+
+        /// <summary>本轮绑定的工件序列号。</summary>
+        string PartSerial { get; }
 
         /// <summary>相对归档根目录的轮次目录。</summary>
         string Folder { get; }

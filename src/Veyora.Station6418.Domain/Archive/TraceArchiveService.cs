@@ -336,6 +336,10 @@ namespace Veyora.Station6418.Domain.Archive
 
             public string RunId => _runId;
 
+            public string CarrierId => _header.Carrier ?? string.Empty;
+
+            public string PartSerial => _header.Serial;
+
             public string Folder => _relativeFolder;
 
             public int HoleCount
@@ -406,6 +410,34 @@ namespace Veyora.Station6418.Domain.Archive
                 }
 
                 TraceHoleRecord hole = request.Hole;
+                if (!string.IsNullOrWhiteSpace(request.ExpectedRunId)
+                    && !string.Equals(request.ExpectedRunId.Trim(), _runId, StringComparison.Ordinal))
+                {
+                    return OperationResult.Fail(
+                        OperationFailureKind.ValidationError,
+                        "ARCHIVE_IDENTITY_MISMATCH",
+                        "归档轮次标识不匹配：期望 " + _runId + "，实际 " + request.ExpectedRunId);
+                }
+
+                if (!string.IsNullOrEmpty(hole.Serial)
+                    && !string.Equals(hole.Serial, _header.Serial, StringComparison.Ordinal))
+                {
+                    return OperationResult.Fail(
+                        OperationFailureKind.ValidationError,
+                        "ARCHIVE_IDENTITY_MISMATCH",
+                        "归档序列号不匹配：期望 " + _header.Serial + "，实际 " + hole.Serial);
+                }
+
+                string expectedCarrier = _header.Carrier ?? string.Empty;
+                if (hole.Carrier != null
+                    && !string.Equals(hole.Carrier, expectedCarrier, StringComparison.Ordinal))
+                {
+                    return OperationResult.Fail(
+                        OperationFailureKind.ValidationError,
+                        "ARCHIVE_IDENTITY_MISMATCH",
+                        "归档载具标识不匹配：期望 " + expectedCarrier + "，实际 " + hole.Carrier);
+                }
+
                 if (string.IsNullOrWhiteSpace(hole.Key))
                 {
                     return OperationResult.Fail(OperationFailureKind.ValidationError, "ARCHIVE_INVALID_HOLE", "缺少孔位标识，无法归档");
