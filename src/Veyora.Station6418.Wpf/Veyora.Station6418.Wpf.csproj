@@ -4,9 +4,17 @@
     <RootNamespace>Veyora.Station6418.Wpf</RootNamespace>
     <AssemblyName>Veyora.Station6418.Wpf</AssemblyName>
     <UseWPF>true</UseWPF>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>Veyora.Station6418.Wpf.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="visiondotnet">
+      <HintPath>..\..\lib\halcon18\Visiondotnet.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Page Remove="App.xaml" />
+    <Page Include="App.xaml" />
     <ProjectReference Include="..\Veyora.Wpf.Common\Veyora.Wpf.Common.csproj" />
     <ProjectReference Include="..\Veyora.Station6418.Domain\Veyora.Station6418.Domain.csproj" />
   </ItemGroup>
