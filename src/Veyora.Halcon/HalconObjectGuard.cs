@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
 
 using HalconDotNet;
 
@@ -16,7 +17,7 @@ namespace Veyora.Halcon
         where TObject : HObject
     {
         private TObject _instance;
-        private bool _disposed;
+        private int _disposed;
 
         /// <summary>
         /// 接管指定 HALCON 对象的所有权。
@@ -33,56 +34,64 @@ namespace Veyora.Halcon
         {
             get
             {
-                if (_disposed)
+                if (Volatile.Read(ref _disposed) != 0)
                 {
                     throw new ObjectDisposedException(nameof(HalconObjectGuard<TObject>));
                 }
 
-                if (_instance == null)
+                TObject current = Volatile.Read(ref _instance);
+                if (current == null)
                 {
+                    if (Volatile.Read(ref _disposed) != 0)
+                    {
+                        throw new ObjectDisposedException(nameof(HalconObjectGuard<TObject>));
+                    }
+
                     throw new InvalidOperationException("HALCON 对象所有权已移交，当前守卫不再持有实例。");
                 }
 
-                return _instance;
+                return current;
             }
         }
 
         /// <summary>
         /// 指示当前守卫是否仍持有有效实例。
         /// </summary>
-        public bool HasValue => !_disposed && _instance != null;
+        public bool HasValue => Volatile.Read(ref _disposed) == 0 && Volatile.Read(ref _instance) != null;
 
         /// <summary>
         /// 将所有权移交给调用方，调用后本守卫不再负责释放该对象。
         /// </summary>
         public TObject ReleaseOwnership()
         {
-            if (_disposed)
+            if (Volatile.Read(ref _disposed) != 0)
             {
                 throw new ObjectDisposedException(nameof(HalconObjectGuard<TObject>));
             }
 
-            if (_instance == null)
+            TObject released = Interlocked.Exchange(ref _instance, null);
+            if (released == null)
             {
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    throw new ObjectDisposedException(nameof(HalconObjectGuard<TObject>));
+                }
+
                 throw new InvalidOperationException("HALCON 对象所有权已被移交。");
             }
 
-            TObject released = _instance;
-            _instance = null;
             return released;
         }
 
-        /// <summary>先终止所有权，再尝试释放一次。释放异常记录到诊断跟踪，避免覆盖检测异常。</summary>
+        /// <summary>以原子状态切换终止所有权并至多释放一次。释放异常记录到诊断跟踪，避免覆盖检测异常。</summary>
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            TObject owned = _instance;
-            _instance = null;
-            _disposed = true;
+            TObject owned = Interlocked.Exchange(ref _instance, null);
             try
             {
                 owned?.Dispose();
