@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Veyora.Wpf.Common</RootNamespace>
+    <AssemblyName>Veyora.Wpf.Common</AssemblyName>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Veyora.Core\Veyora.Core.csproj" />
+    <ProjectReference Include="..\Veyora.Halcon\Veyora.Halcon.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,110 @@
+# Veyora 项目约定（AGENTS.md）
+
+> 本文件给所有进入 Veyora 仓库的 Agent 读：每次对话开始先读这里，再读与任务相关的 ADR 与阶段门禁。
+> 只写**长期有效**的约定，过时即改，不向下堆历史；进度写 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md)；阶段门禁写 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)；术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准；架构决策以 [`docs/adr/`](docs/adr/) 为准（[ADR-001](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [ADR-006](docs/adr/ADR-006-offline-migrator.md)）。
+
+## 1. 项目身份与技术栈
+
+- 项目名 **Veyora**：6418 螺丝锁付视觉检测软件的纯 WPF 深度重构。
+- 本地仓库 `E:\jst\6418new`；远端 `https://github.com/mengq12581/Veyora.git`。
+- 老仓库 `E:\jst\6418` **严格只读**：只用于查源码、取样图、取算法**黄金真值**；不写入、不在其中构建、不格式化、不建分支、不提交。
+- 技术栈（已拍板）：`.NET Framework 4.8`、C# 7.3、x64（对齐 HALCON 18.11 64 位；均以 `Directory.Build.props` / `.csproj` 实际配置为准）、100% 纯 WPF + MVVM（`CommunityToolkit.Mvvm`）、自建轻量现代工业风样式（不引入 HandyControl 等重型第三方 UI 库）、HALCON 18.11 原生 `HSmartWindowControlWPF`。
+- 视觉库固定为 `lib/halcon18/` 内的 `Visiondotnet.dll` 18.11 与配套原生引擎；不升级，不混用本机其他 HALCON 版本。
+- 交付形态：独立上位机程序（`Veyora.Station6418.Wpf` 产线操作端、`Veyora.Studio.Wpf` 工程师编辑端），另有无界面接入 `Veyora.Mcp` 与独立无界面检测子进程（共用 `Veyora.Station6418.Domain` 内核）。
+- 遵循 `csharp-hmi-development` v4.1（编码规范、Agent 协作契约、安全铁律）与 `E:\mattpocock-skills` 的 ADR / GLOSSARY 格式约定。
+
+## 2. 工程结构与依赖方向（10 工程）
+
+| 层 | 工程 | 职责 | 允许直接引用 |
+|---|---|---|---|
+| 底层 | `Veyora.Core` | 几何基元、`OperationResult<T>`、`RoiShape`、诊断日志/配置/配方契约 | 无（零依赖） |
+| 引擎 | `Veyora.Halcon` | HALCON 18.11 封装、核心视觉算法算子、非托管句柄守卫、无界面叠加渲染 | `Core` + `lib/halcon18` |
+| 引擎 | `Veyora.Flow` | 树形 AST 流程引擎、条件块/循环块/变量表、强类型数据总线、`.rvproj.json` 读写 | `Core` |
+| 引擎 | `Veyora.Devices` | 相机 `ICameraDevice`（海康/Basler/离线）、工站通信 `IStationComms`（PLC/扫码枪/电批/MES） | `Core` |
+| 工站域 | `Veyora.Station6418.Domain` | 6418 锁付判定编排、多产品配方/外圈示教、双件 54 孔批处理、SQLite 追溯、统计 | `Core` `Halcon` `Flow` `Devices` |
+| 表现 | `Veyora.Wpf.Common` | 双主题 Token、公共 MVVM 控件、`VisionCanvasControl`（`HSmartWindowControlWPF` + ROI） | `Core` `Halcon` + `CommunityToolkit.Mvvm` |
+| 表现 | `Veyora.Station6418.Wpf` | 产线操作端 EXE（浅色现代工控为主，可一键切深色） | `Wpf.Common` `Domain` |
+| 表现 | `Veyora.Studio.Wpf` | 工程师编辑端 EXE（深色视觉工作站） | `Wpf.Common` `Domain` |
+| 接入 | `Veyora.Mcp` | 原生 stdio JSON-RPC 2.0 MCP Server，dev / field 双模式 | `Domain` |
+| 质量 | `Veyora.Tests` | 单元测试、黄金真值对照、边界/长稳/并发/MCP 回归探针 | 上述各工程（仅测试） |
+
+- **单向依赖红线**：只能由上层指向下层。`Core` / `Halcon` / `Flow` / `Devices` / `Station6418.Domain` / `Mcp` 不得引用任何 WPF 工程；`Wpf.Common` 不得引用 `Station6418.Wpf`、`Studio.Wpf` 与 `Station6418.Domain`。
+- [ADR-006](docs/adr/ADR-006-offline-migrator.md) 另授权 `tools/Veyora.LegacyRvMigrator` 离线 EXE，仅测试工程可引用，禁止进入产品发布；它修订了 ADR-002/003 中迁移器的物理归属。`Veyora.Flow` 的 JSON 序列化使用 `Newtonsoft.Json` 13.0.3。
+- 不自行新增其他工程、不移动工程边界；确需调整须先写新 ADR 并同步本表、`README.md` 与路线图。
+- 解决方案入口 `Veyora.sln`；源码在 `src/`，测试在 `tests/Veyora.Tests/`，HALCON 只读依赖在 `lib/halcon18/`，公共构建配置在 `Directory.Build.props`。
+
+## 3. 功能范围（档位 1 · 精简实用档）
+
+- **核心必留 13 项**：`Camera`、`Matching`、`PositionCorrection`、`MeasureCircle`、`BuildPp`、`CreateROI`、`LumaCheck`、`IF`、`IFElse`、`IFEnd`、`ScrewResult`、`MeasureCalib`、`CalibCoord`（九点标定）。
+  - `IF/IFElse/IFEnd` 已收敛为 `Veyora.Flow` 内置**条件块**（`ConditionBlock`），不再作为独立插件。
+  - `ScrewResult` 的批处理、多产品配方、外圈示教升格为 `Veyora.Station6418.Domain` 领域服务；单孔判定仍为算子。
+  - 实际需要独立重铸的核心视觉算子为 **10 个**（上述 13 项去掉 IF 三件套）。
+- **首期纳入的 B 类能力**：`仿射变换`（配九点标定）、`数据计算`（强类型公式）、`延时`、`循环 + 变量`（收敛为 `Veyora.Flow` 内置能力：`LoopBlock` + `VariableTable`）。
+- **升格为独立后台正规服务**：`通信收发`（PLC/扫码枪/电批/MES → `Veyora.Devices`）；`存图/追溯归档` → `Veyora.Station6418.Domain` 归档服务。
+- **首期不做（二期按需）**：`畸变标定`、`直线测量`、`拟合圆形`、`C# 脚本编辑器`、`独立图像显示`。
+- **直接剥离归档**：31 个 C 类老开源冗余插件（清单见 [`docs/adr/ADR-004-plugin-scope-tier1.md`](docs/adr/ADR-004-plugin-scope-tier1.md)）。
+- 未经新 ADR，不得把上述排除项重新塞回首期，也不得从老仓复制旧插件代码或淘汰 DLL 进新仓。
+
+## 4. 工程红线（必须遵守）
+
+### 4.1 架构与分层
+
+- **零 WinForms 残余**：任何工程不得引用 `System.Windows.Forms`、`WindowsFormsHost`、`RexUI`、`WinFormsUI`、`Ookii.Dialogs.WinForms`、`ScintillaNET` 等；不得出现 `Application.DoEvents()`。内核/领域/设备/引擎/接入层一律禁止弹窗，表现层只用纯 WPF 对话框，不用 WinForms `MessageBox.Show`。
+- **零 `BinaryFormatter`**：运行时代码一律禁用；`.rvproj.json` 为唯一工程格式。唯一例外是离线只读的 `LegacyRvMigrator`（隔离边界，不得被任何产品工程引用、不得进入发布输出，见 ADR-003）。
+- **零静态可变全局状态**：禁止 `Sol.mSol` 式全局单例字段与静态事件；流程会话、配方、数据总线、设备会话、日志一律依赖注入、按实例持有。
+- **算子与 UI 解耦**：算子只实现纯 C# 契约 `IVisionOperator` 并返回 `OperationResult<T>`；参数编辑器通过 `IOperatorEditorFactory` 仅在 WPF 宿主注册；算子不得知道任何窗口或控件类型。
+- **失败语义显式**：禁止空 `catch {}`、禁止吞异常伪造成功；必须区分业务 NG、算法失败、用户取消（`OperationCanceledException`）、设备故障；错误信息带上下文；动作类超时先核对设备状态再决定是否重试。
+- **资源所有权明确**：`HObject`（`HImage`/`HRegion`）、`HDrawingObject`、相机/通信句柄必须写明创建者、持有者与释放时机；`HDrawingObject` 回调委托必须强引用保活；禁止 `GC.Collect()` 掩盖泄漏。
+- **MVVM 分层**：View/XAML 只管布局、样式、绑定与输入反馈；Code-behind 只管焦点、缩放、拖拽、窗口句柄与生命周期适配；ViewModel 管界面状态、命令、校验与调用服务，不持有窗口/控件、不直接调相机/PLC SDK；Model/Domain 不依赖任何 WPF 类型；Service 编排流程并向调用方返回结果与错误，不直接更新 UI。
+
+### 4.2 编码与协作（`csharp-hmi-development` v4.1）
+
+- 严守 View / Code-behind / ViewModel / Model / Service 边界；只改界面时不动算法、判定、采集、通信与绑定契约。
+- MVVM 沿用 `CommunityToolkit.Mvvm`：`ObservableObject`、`[ObservableProperty]`、`[RelayCommand]`；不破坏既有绑定与源生成属性名。
+- 禁止 `.Result` / `.Wait()` / `Thread.Sleep` / `Application.DoEvents()`；`async void` 仅限事件入口且入口兜底异常；长任务传 `CancellationToken`；互斥命令防重入并 `finally` 恢复状态；取消不等于设备已停。
+- 数据查询可用 LINQ，但**设备调用、写库、发报文、重试等副作用严禁藏在惰性 LINQ 内**。
+- 关闭窗口、卸载控件或切换配方严格按顺序：停接新任务 → 处理在途 → 退订回调 → 释放资源。
+- 命名与格式：4 空格缩进、Allman 大括号、成员间空行；私有字段 `_camelCase`；异步方法 `Async` 后缀；布尔 `Is/Has/Can` 前缀；带量纲成员写明单位（`TimeoutMs`、`OffsetMm`、`AngleDeg`）；公有字段禁止，一律用属性；常量用 PascalCase。
+- 坐标与量纲：严格区分 `Row/Column` 与 `X/Y`、像素与毫米、角度与弧度、算子耗时与流程总耗时；显示舍入不得改动计算与存储精度。
+- 注释用中文写“为什么、约束、易错点”；公共接口、关键服务与复杂算法写 XML 文档注释。
+- 现场可变参数（设备地址、通信参数、超时、阈值、路径、权限）必须外置配置；禁止硬编码 IP、路径、密码。
+
+### 4.3 修改边界与安全
+
+- 只改任务授权范围内的文件；并行任务中每组文件只有一名修改者；公共文件由集成者合入。
+- 禁止顺手重构、全仓格式化、手改生成文件（`*.Designer.cs`、源生成器产物）；保留他人改动，无关问题只提示不顺手修；避免只转发无意义的薄层。
+- 扩大范围（公共 API、协议、存储格式、数据库结构、依赖、OK/NG 规则、阈值）须先说明最小改动、影响与替代方案，确认后执行。
+- 不关闭分析器、不删断言、不跳过测试来掩盖问题；修缺陷先复现并补回归；改完核对最终 diff。
+- `git` 只加明确路径，禁止 `git add -A`；未经明确要求不 `git commit`、不 `git push`。
+- 不猜硬件：地址、倍率、字节序、语义未确认一律标“待确认”，空白不算确认；未确认语义不发真实报文；真实设备写入、带电、部署、改现场配置须获得当次人工明确授权；不自动重启、不自动恢复输出。
+
+### 4.4 明文纪律（TSafe）与 E 盘纪律
+
+- 所有手写源码、配置、Markdown 文档必须是**纯明文**；以 `%TSD-Header-` 开头的文件视为密文，不得交付。
+- 新建/修改文件优先使用内置编辑工具写明文；如工具输出被透明加密，用 `TsafeWriter.exe write <file>` 写明文或 `TsafeWriter.exe restore <file>` 还原；批量复制二进制走 `cmd /c copy /b`。
+- 交付或每轮收尾前必须实测明文核验，结果须为 **0 密文**：
+  - 扫描目录：`E:\HermesWorkMemory\tools\TsafeWriter.exe scan "<目录>"`
+  - 检查单文件：`E:\HermesWorkMemory\tools\TsafeWriter.exe check "<文件>"`
+- **E 盘纪律**：源码、构建输出、日志、临时文件、验证产物一律落在 `E:` 盘工作区（本仓库或 `E:\jst\6418-bot-work` 等既定目录）；严禁向 `C:` 盘输出任何过程文件或构建产物。Shell 一律使用 PowerShell 7（`pwsh`），不调用旧版 `powershell.exe`。
+
+## 5. 每轮工作流
+
+1. **先读上下文**：本文件 → 相关 ADR（[`docs/adr/`](docs/adr/)）→ 阶段门禁（[`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)）→ 术语（[`GLOSSARY.md`](GLOSSARY.md)）→ 目标代码与测试。只读分析或审查任务不改文件。
+2. **按范围实现**：在授权文件与行为范围内一次做完代码、必要调用方调整与测试；跨模块、跨轮、并行或涉及现场的任务，在任务说明或日志写清四项：目标与范围外事项、验收、依据、停止条件。
+3. **验证后交付**：检查最终 diff，运行对应构建与测试；界面改动查绑定、命令可用性、主题作用域与窗口关闭清理；异步改动查重复点击、取消、超时与异常恢复；视觉改动用同一批脱敏样图对照数量、坐标、分数、判定与耗时；汇报实际改动、实测结果、假设与未验证项，严格区分“实测结论”与“推断”。
+4. **更新记录**：有实质改动时向 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md) 追加条目（目标、完成内容与文件位置、关键决策及理由、依据、遗留与下一步）；契约或接口变化同步本文件、ADR 与路线图；软件行为变化后更新 `docs/07-当前行为说明.md`（Phase 3 起建立）。
+5. **门禁**：未达到 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md) 中对应阶段的硬性出关门禁，不宣称该阶段完成。
+
+## 6. 已确认的关键结论（2026-12-30）
+
+- 项目名 **Veyora**；新仓 `E:\jst\6418new`（远端 `https://github.com/mengq12581/Veyora.git`）；老仓 `E:\jst\6418` 严格只读，作为算法**黄金真值**裁判与样图来源。
+- 技术栈 W2 + F1 + 2A：`.NET Framework 4.8`、100% 纯 WPF + MVVM（`CommunityToolkit.Mvvm`）、自建轻量现代工业风样式（不引入 HandyControl 等重型第三方 UI 库）、HALCON 18.11 原生 `HSmartWindowControlWPF`；零 WinForms / `RexUI` / `WinFormsUI` / `BinaryFormatter` 残余。
+- 功能范围按 **档位 1（精简实用档）** 执行，详见 [`docs/adr/ADR-004-plugin-scope-tier1.md`](docs/adr/ADR-004-plugin-scope-tier1.md)。
+- 10 工程固定为：`Veyora.Core`、`Veyora.Halcon`、`Veyora.Flow`、`Veyora.Devices`、`Veyora.Station6418.Domain`、`Veyora.Wpf.Common`、`Veyora.Station6418.Wpf`、`Veyora.Studio.Wpf`、`Veyora.Mcp`、`Veyora.Tests`。
+- 确认清单 **V01–V07 暂不作为当前离线重铸的阻塞项**；涉及真实硬件的语义仍保持“待确认”，上机前按确认流程补齐。
+- 架构决策 [`ADR-001`](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [`ADR-005`](docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md) 与 [`ADR-006`](docs/adr/ADR-006-offline-migrator.md) 已接受并生效（ADR-006 修订 ADR-002/003 中迁移器归属）。
+
+## 7. 当前阶段
+
+- **Phase 0：基线冻结与新底座立项**。文档底座于 2026-12-30 建立；工程骨架、离线依赖、黄金真值快照、只读 `LegacyRvMigrator` 与基线核验按 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md) 推进。
+- 未过 Phase 0 硬性门禁，不得宣称 Phase 0 完成或进入 Phase 1 验收。

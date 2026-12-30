@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Veyora.Halcon</RootNamespace>
+    <AssemblyName>Veyora.Halcon</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Veyora.Core\Veyora.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="visiondotnet">
+      <HintPath>..\..\lib\halcon18\Visiondotnet.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 64-bit HALCON 18.11 原生运行时库，随依赖传递复制到下游启动目录 -->
+    <Content Include="..\..\lib\halcon18\Vision.dll">
+      <Link>Vision.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

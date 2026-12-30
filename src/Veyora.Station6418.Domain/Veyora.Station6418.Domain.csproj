@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Veyora.Station6418.Domain</RootNamespace>
+    <AssemblyName>Veyora.Station6418.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+    <ProjectReference Include="..\Veyora.Core\Veyora.Core.csproj" />
+    <ProjectReference Include="..\Veyora.Halcon\Veyora.Halcon.csproj" />
+    <ProjectReference Include="..\Veyora.Flow\Veyora.Flow.csproj" />
+    <ProjectReference Include="..\Veyora.Devices\Veyora.Devices.csproj" />
+  </ItemGroup>
+</Project>

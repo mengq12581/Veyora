@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <ProjectReference Include="../../src/Veyora.Flow/Veyora.Flow.csproj" />
+    <ProjectReference Include="../../src/Veyora.Station6418.Domain/Veyora.Station6418.Domain.csproj" />
+  </ItemGroup>
+</Project>

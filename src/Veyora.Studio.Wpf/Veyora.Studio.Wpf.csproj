@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Veyora.Studio.Wpf</RootNamespace>
+    <AssemblyName>Veyora.Studio.Wpf</AssemblyName>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Veyora.Wpf.Common\Veyora.Wpf.Common.csproj" />
+    <ProjectReference Include="..\Veyora.Station6418.Domain\Veyora.Station6418.Domain.csproj" />
+  </ItemGroup>
+</Project>

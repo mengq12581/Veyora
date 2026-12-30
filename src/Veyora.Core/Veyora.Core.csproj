@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Veyora.Core</RootNamespace>
+    <AssemblyName>Veyora.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

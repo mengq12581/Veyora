@@ -1,0 +1,59 @@
+# Build outputs
+bin/
+obj/
+artifacts/
+out/
+publish/
+releases/
+
+# IDE & user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.csproj.user
+
+# Test results & coverage
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.xml
+
+# Local runtime data, logs & databases (field safety: never commit site data)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+logs/
+Sandbox/
+
+# Local MSBuild hooks & temporary files
+Directory.Build.targets
+*.tmp
+*.bak
+*.orig
+*.sln.bad
+Thumbs.db
+Desktop.ini
+
+# NuGet local packages
+packages/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+
+# Archives & large images captured during local testing
+*.rar
+*.zip
+*.7z
+*.bmp
+*.tif
+*.tiff
