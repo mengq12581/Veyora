@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.IO.Compression" />
     <ProjectReference Include="..\Veyora.Core\Veyora.Core.csproj" />
     <ProjectReference Include="..\Veyora.Halcon\Veyora.Halcon.csproj" />
     <ProjectReference Include="..\Veyora.Flow\Veyora.Flow.csproj" />

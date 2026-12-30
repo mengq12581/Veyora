@@ -47,7 +47,8 @@ namespace Veyora.Flow
     public enum NodeType
     {
         Camera, Matching, PositionCorrection, MeasureCircle, BuildPp, CreateROI,
-        LumaCheck, ScrewResult, MeasureCalib, CalibCoord, Condition, Loop, Assign
+        LumaCheck, ScrewResult, MeasureCalib, CalibCoord, Condition, Loop, Assign,
+        AffineTransform, DataCompute, Delay
     }
 
     /// <summary>顺序节点。参数键区分大小写，字符串链接与数值字面量原样保存。</summary>

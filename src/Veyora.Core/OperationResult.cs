@@ -43,6 +43,10 @@ namespace Veyora.Core
     /// </summary>
     public class OperationResult
     {
+        internal const string CanceledErrorCode = "USER_CANCELED";
+
+        internal const string DefaultCanceledMessage = "操作已取消";
+
         /// <summary>
         /// 初始化操作结果。
         /// </summary>
@@ -101,6 +105,95 @@ namespace Veyora.Core
 
             return new OperationResult(false, failureKind, errorCode, message);
         }
+
+        /// <summary>
+        /// 创建用户取消结果。
+        /// </summary>
+        public static OperationResult Canceled(string message = DefaultCanceledMessage)
+        {
+            return new OperationResult(
+                false,
+                OperationFailureKind.UserCanceled,
+                CanceledErrorCode,
+                string.IsNullOrWhiteSpace(message) ? DefaultCanceledMessage : message);
+        }
+
+        /// <summary>
+        /// 将异常映射为失败结果：<see cref="OperationCanceledException"/> 自动归为用户取消，
+        /// 其余异常使用调用方指定分类并保留上下文与异常类型信息。
+        /// </summary>
+        public static OperationResult FromException(
+            Exception ex,
+            string context,
+            OperationFailureKind defaultKind = OperationFailureKind.AlgorithmFailed)
+        {
+            OperationFailureKind failureKind;
+            string errorCode;
+            string message;
+            DescribeException(ex, context, defaultKind, out failureKind, out errorCode, out message);
+            return new OperationResult(false, failureKind, errorCode, message);
+        }
+
+        /// <summary>
+        /// 统一异常描述规则，供泛型与非泛型结果复用，避免两处映射口径漂移。
+        /// </summary>
+        internal static void DescribeException(
+            Exception ex,
+            string context,
+            OperationFailureKind defaultKind,
+            out OperationFailureKind failureKind,
+            out string errorCode,
+            out string message)
+        {
+            if (ex == null)
+            {
+                throw new ArgumentNullException(nameof(ex));
+            }
+
+            string trimmedContext = context == null ? string.Empty : context.Trim();
+            if (ex is OperationCanceledException)
+            {
+                failureKind = OperationFailureKind.UserCanceled;
+                errorCode = CanceledErrorCode;
+                message = JoinContextAndDetail(trimmedContext, ex.Message);
+                return;
+            }
+
+            if (defaultKind == OperationFailureKind.None)
+            {
+                throw new ArgumentException("异常映射必须指定非 None 的默认失败分类。", nameof(defaultKind));
+            }
+
+            failureKind = defaultKind;
+            errorCode = "EX_" + ex.GetType().Name;
+            string detail = ex.GetType().Name;
+            if (!string.IsNullOrWhiteSpace(ex.Message))
+            {
+                detail += ": " + ex.Message;
+            }
+
+            if (ex.InnerException != null)
+            {
+                detail += " | 内部异常 " + ex.InnerException.GetType().Name;
+                if (!string.IsNullOrWhiteSpace(ex.InnerException.Message))
+                {
+                    detail += ": " + ex.InnerException.Message;
+                }
+            }
+
+            message = JoinContextAndDetail(trimmedContext, detail);
+        }
+
+        private static string JoinContextAndDetail(string context, string detail)
+        {
+            string safeDetail = detail ?? string.Empty;
+            if (string.IsNullOrEmpty(context))
+            {
+                return safeDetail;
+            }
+
+            return string.IsNullOrEmpty(safeDetail) ? context : context + ": " + safeDetail;
+        }
     }
 
     /// <summary>
@@ -121,7 +214,7 @@ namespace Veyora.Core
         }
 
         /// <summary>
-        /// 成功时的数据载荷；失败时为类型默认值。
+        /// 数据载荷；普通失败时为类型默认值，业务 NG 可经 <see cref="FailWithValue"/> 携带完整实测载荷。
         /// </summary>
         public T Value { get; }
 
@@ -146,6 +239,51 @@ namespace Veyora.Core
                 throw new ArgumentException("失败结果必须指定非 None 的失败分类。", nameof(failureKind));
             }
 
+            return new OperationResult<T>(false, default(T), failureKind, errorCode, message);
+        }
+
+        /// <summary>
+        /// 创建失败但携带完整实测载荷的结果（用于业务 NG 分支保留偏距、灰度等数据）。
+        /// </summary>
+        public static OperationResult<T> FailWithValue(
+            T value,
+            OperationFailureKind failureKind,
+            string errorCode,
+            string message)
+        {
+            if (failureKind == OperationFailureKind.None)
+            {
+                throw new ArgumentException("失败结果必须指定非 None 的失败分类。", nameof(failureKind));
+            }
+
+            return new OperationResult<T>(false, value, failureKind, errorCode, message);
+        }
+
+        /// <summary>
+        /// 创建携带默认载荷的用户取消结果。
+        /// </summary>
+        public new static OperationResult<T> Canceled(string message = DefaultCanceledMessage)
+        {
+            return new OperationResult<T>(
+                false,
+                default(T),
+                OperationFailureKind.UserCanceled,
+                CanceledErrorCode,
+                string.IsNullOrWhiteSpace(message) ? DefaultCanceledMessage : message);
+        }
+
+        /// <summary>
+        /// 将异常映射为携带默认载荷的失败结果；取消类异常自动归为用户取消。
+        /// </summary>
+        public new static OperationResult<T> FromException(
+            Exception ex,
+            string context,
+            OperationFailureKind defaultKind = OperationFailureKind.AlgorithmFailed)
+        {
+            OperationFailureKind failureKind;
+            string errorCode;
+            string message;
+            DescribeException(ex, context, defaultKind, out failureKind, out errorCode, out message);
             return new OperationResult<T>(false, default(T), failureKind, errorCode, message);
         }
     }
