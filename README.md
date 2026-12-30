@@ -1,6 +1,6 @@
 # Veyora
 
-**Veyora** 是 6418 螺丝锁付视觉检测软件的纯 WPF 深度重构项目：以 `.NET Framework 4.8` + 100% WPF/MVVM + HALCON 18.11 原生 `HSmartWindowControlWPF`，重建为 10 个清晰工程的分层架构，替代老仓库 `E:\jst\6418` 的 78 个解决方案条目 / 60 个插件 WinForms 大泥球。
+**Veyora** 是 6418 螺丝锁付视觉检测软件的纯 WPF 深度重构项目：以 `.NET Framework 4.8` + 100% WPF/MVVM + HALCON 18.11 `HImage` 纯 WPF `WriteableBitmap` 画布，重建为 10 个清晰工程的分层架构，替代老仓库 `E:\jst\6418` 的 78 个解决方案条目 / 60 个插件 WinForms 大泥球。
 
 | 项 | 内容 |
 |---|---|
@@ -23,8 +23,8 @@
 - **F1（统一底座）**：全部工程 `.NET Framework 4.8`（C# 7.3）、x64，WPF + `CommunityToolkit.Mvvm`；运行时第三方依赖只保留 `CommunityToolkit.Mvvm` 与 `Newtonsoft.Json` 13.0.3（后者仅用于 `Veyora.Flow` 的 `.rvproj.json` 工程 JSON 读写）。
 - **JSON 序列化**：`.rvproj.json` 工程文档由 `Veyora.Flow` 使用 `Newtonsoft.Json` 13.0.3 读写（与 `AGENTS.md` 一致）；不引入其他 JSON 或序列化框架，运行时代码零 `BinaryFormatter`。
 - **2A（自建轻量现代工业风样式）**：不引入 HandyControl 等重型第三方 UI 控件库；按钮、表格、卡片、深浅色板全部由 `Veyora.Wpf.Common` 用原生 WPF 样式自建，工控机离线部署零隐患。
-- **视觉引擎**：沿用 HALCON 18.11（`lib/halcon18/Visiondotnet.dll` 18.11 + 配套原生引擎），使用其原生 `HSmartWindowControlWPF` + `HDrawingObject` 实现纯 WPF 画布与交互 ROI。
-- 详见 [`docs/adr/ADR-001-wpf-halcon-canvas.md`](docs/adr/ADR-001-wpf-halcon-canvas.md) 与 [`docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md`](docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md)。
+- **视觉引擎**：沿用 HALCON 18.11（`lib/halcon18/Visiondotnet.dll` 18.11 + 配套原生引擎）；因老仓与本机均无 `hcanvas.dll`，画布按 [ADR-007](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) 采用 100% 纯 WPF `WriteableBitmap` 直读 `HImage` 像素 + 托管 `DrawingContext` 矢量 6-ROI 引擎（零 `hcanvas.dll` 依赖、零 WinForms、零 Airspace）。
+- 详见 [`docs/adr/ADR-001-wpf-halcon-canvas.md`](docs/adr/ADR-001-wpf-halcon-canvas.md)、[`docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md`](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) 与 [`docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md`](docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md)。
 
 ## 3. 10 工程架构
 
@@ -120,6 +120,7 @@
 | [`docs/adr/ADR-004-plugin-scope-tier1.md`](docs/adr/ADR-004-plugin-scope-tier1.md) | 60 插件瘦身与档位 1 范围 |
 | [`docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md`](docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md) | 原生 WPF + `CommunityToolkit.Mvvm` 样式与双仓策略 |
 | [`docs/adr/ADR-006-offline-migrator.md`](docs/adr/ADR-006-offline-migrator.md) | 独立离线迁移边界：`tools/Veyora.LegacyRvMigrator`，修订 ADR-002/003 迁移器归属 |
+| [`docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md`](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) | 100% 纯 WPF `WriteableBitmap` + 托管 `DrawingContext` 矢量画布与 6-ROI 引擎，修订 ADR-001 画布基座 |
 
 > 说明：确认清单 **V01–V07 暂不作为当前离线重铸的阻塞项**；涉及真实硬件的语义保持“待确认”。
 >

@@ -1,0 +1,102 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/BaseControls.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <Style TargetType="{x:Type controls:VeyoraDialogWindow}">
+    <Setter Property="FontFamily" Value="{StaticResource Font.Family.Ui}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type controls:VeyoraDialogWindow}">
+          <Border x:Name="Root"
+                  Background="{DynamicResource Brush.Bg.Elevated}"
+                  BorderBrush="{DynamicResource Brush.Border.Default}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource Radius.Lg}"
+                  SnapsToDevicePixels="True">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Border x:Name="PART_TitleBar"
+                      Grid.Row="0"
+                      Background="{DynamicResource Brush.Bg.Surface}"
+                      CornerRadius="8,8,0,0"
+                      Padding="16,10"
+                      BorderBrush="{DynamicResource Brush.Border.Subtle}"
+                      BorderThickness="0,0,0,1"
+                      Visibility="{Binding ShowHeader, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VeyoraBoolToVisibility}}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0"
+                             Text="{TemplateBinding Title}"
+                             FontSize="{StaticResource Font.Size.Title}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource Brush.Text.Primary}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                  <Button Grid.Column="1"
+                          Content="✕"
+                          Style="{StaticResource VeyoraGhostButtonStyle}"
+                          MinWidth="28"
+                          MinHeight="28"
+                          Padding="6,2"
+                          Command="{x:Static controls:VeyoraDialogWindow.CancelDialogCommand}"
+                          ToolTip="关闭 (Esc)" />
+                </Grid>
+              </Border>
+              <AdornerDecorator Grid.Row="1">
+                <ContentPresenter x:Name="ContentHost"
+                                  Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Margin="16"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Stretch" />
+              </AdornerDecorator>
+              <Border x:Name="Footer"
+                      Grid.Row="2"
+                      Background="{DynamicResource Brush.Bg.Surface}"
+                      CornerRadius="0,0,8,8"
+                      Padding="16,12"
+                      BorderBrush="{DynamicResource Brush.Border.Subtle}"
+                      BorderThickness="0,1,0,0"
+                      Visibility="{Binding ShowFooter, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VeyoraBoolToVisibility}}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <ContentPresenter Grid.Column="0" Content="{TemplateBinding FooterContent}" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="CancelButton"
+                            Content="{TemplateBinding CancelText}"
+                            Style="{StaticResource VeyoraSecondaryButtonStyle}"
+                            Command="{x:Static controls:VeyoraDialogWindow.CancelDialogCommand}"
+                            MinWidth="80"
+                            Margin="0,0,8,0"
+                            Visibility="{Binding ShowCancelButton, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource VeyoraBoolToVisibility}}" />
+                    <Button x:Name="ConfirmButton"
+                            Content="{TemplateBinding ConfirmText}"
+                            Style="{StaticResource VeyoraPrimaryButtonStyle}"
+                            Command="{x:Static controls:VeyoraDialogWindow.ConfirmDialogCommand}"
+                            MinWidth="80" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

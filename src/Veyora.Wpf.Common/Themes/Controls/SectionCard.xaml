@@ -1,0 +1,117 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Tokens/TypographyAndMetrics.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <Style TargetType="{x:Type controls:SectionCard}">
+    <Setter Property="Background" Value="{DynamicResource Brush.Bg.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="FontFamily" Value="{StaticResource Font.Family.Ui}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type controls:SectionCard}">
+          <Border Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{StaticResource Radius.Lg}"
+                  SnapsToDevicePixels="True">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Border x:Name="AccentBar"
+                      Grid.Column="0"
+                      Width="3"
+                      Background="{DynamicResource Brush.Accent.Default}"
+                      CornerRadius="1.5,0,0,1.5"
+                      Visibility="Collapsed" />
+              <Grid Grid.Column="1" Margin="{TemplateBinding CardPadding}">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid x:Name="HeaderPanel" Grid.Row="0" Margin="0,0,0,12">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="HeaderText"
+                               Text="{TemplateBinding Header}"
+                               FontSize="{StaticResource Font.Size.Subtitle}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Text.Primary}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="SubtitleText"
+                               Text="{TemplateBinding Subtitle}"
+                               Margin="0,2,0,0"
+                               FontSize="{StaticResource Font.Size.BodySm}"
+                               Foreground="{DynamicResource Brush.Text.Muted}"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ContentPresenter x:Name="PART_HeaderAction"
+                                    Grid.Column="1"
+                                    Content="{TemplateBinding HeaderActionContent}"
+                                    VerticalAlignment="Center"
+                                    Margin="12,0,0,0" />
+                </Grid>
+                <ContentPresenter x:Name="PART_Content"
+                                  Grid.Row="1"
+                                  ContentSource="Content"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Grid>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Header" Value="{x:Null}">
+              <Setter TargetName="HeaderText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Header" Value="">
+              <Setter TargetName="HeaderText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Subtitle" Value="{x:Null}">
+              <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Subtitle" Value="">
+              <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="AccentSeverity" Value="Neutral">
+              <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
+              <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Border.Strong}" />
+            </Trigger>
+            <Trigger Property="AccentSeverity" Value="Ok">
+              <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
+              <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Status.Ok.Solid}" />
+            </Trigger>
+            <Trigger Property="AccentSeverity" Value="Ng">
+              <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
+              <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Status.Ng.Solid}" />
+            </Trigger>
+            <Trigger Property="AccentSeverity" Value="Warning">
+              <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
+              <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Status.Warning.Solid}" />
+            </Trigger>
+            <Trigger Property="AccentSeverity" Value="Info">
+              <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
+              <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Status.Info.Solid}" />
+            </Trigger>
+            <Trigger Property="AccentSeverity" Value="Skip">
+              <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
+              <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Status.Skip.Solid}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

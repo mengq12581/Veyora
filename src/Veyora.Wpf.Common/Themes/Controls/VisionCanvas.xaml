@@ -1,0 +1,399 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:canvas="clr-namespace:Veyora.Wpf.Common.Canvas">
+
+  <!--
+    VisionCanvasControl 独立纯 WPF 画布模板（Slice 2A 独占，不修改 Generic.xaml）。
+    说明：
+    1. 100% 纯 WPF 视觉树（零 Win32 HWND、零 Airspace 遮挡、零 hcanvas.dll 依赖）；
+    2. 不在本词典定义全局 Brush.* 键，避免与 Slice 2B 的 ThemeDark/ThemeLight 发生资源遮蔽；
+    3. 通过底层深炭兜底 Border + 上层 DynamicResource Brush.* 兼顾双主题自动切换与独立运行高对比。
+  -->
+
+  <Style x:Key="VisionCanvasHudButtonStyle" TargetType="Button">
+    <Setter Property="Foreground" Value="#FFF1F5F9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="RootBorder"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="RootBorder" Property="Background" Value="#3360A5FA" />
+              <Setter TargetName="RootBorder" Property="BorderBrush" Value="#6660A5FA" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="RootBorder" Property="Background" Value="#553B82F6" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="VisionCanvasHudToggleStyle" TargetType="ToggleButton">
+    <Setter Property="Foreground" Value="#FFF1F5F9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="RootBorder"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="RootBorder" Property="Background" Value="#3360A5FA" />
+              <Setter TargetName="RootBorder" Property="BorderBrush" Value="#6660A5FA" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="RootBorder" Property="Background" Value="#FF2563EB" />
+              <Setter TargetName="RootBorder" Property="BorderBrush" Value="#FF60A5FA" />
+              <Setter Property="Foreground" Value="#FFFFFFFF" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="VisionCanvasModeButtonStyle"
+         TargetType="Button"
+         BasedOn="{StaticResource VisionCanvasHudButtonStyle}">
+    <Setter Property="Padding" Value="9,4" />
+  </Style>
+
+  <Style TargetType="{x:Type canvas:VisionCanvasControl}">
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type canvas:VisionCanvasControl}">
+          <!-- 底层深炭兜底 + 主题 Token 叠加，保证无论是否挂载双主题词典均无眩光透明背景 -->
+          <Border Background="#FF090D14"
+                  BorderBrush="#FF314056"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  ClipToBounds="True">
+            <Border Background="{DynamicResource Brush.Bg.Canvas}"
+                    BorderBrush="{DynamicResource Brush.Border.Default}">
+              <Grid x:Name="PART_RootGrid"
+                    Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                    ClipToBounds="True">
+                <!-- 纯 WPF 右键菜单（零 WinForms，通过 PlacementTarget.Tag 稳定绑定至宿主控件） -->
+                <Grid.ContextMenu>
+                  <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                    <MenuItem Header="自适应窗口"
+                              Command="{Binding FitCommand}" />
+                    <MenuItem Header="1:1 原始比例"
+                              Command="{Binding Zoom1To1Command}" />
+                    <Separator />
+                    <MenuItem Header="显示中心十字"
+                              IsCheckable="True"
+                              IsChecked="{Binding ShowCrosshair, Mode=TwoWay}" />
+                    <MenuItem Header="显示浮层工具条"
+                              IsCheckable="True"
+                              IsChecked="{Binding ShowOverlayToolbar, Mode=TwoWay}" />
+                    <MenuItem Header="显示底部状态条"
+                              IsCheckable="True"
+                              IsChecked="{Binding ShowStatusBar, Mode=TwoWay}" />
+                    <Separator />
+                    <MenuItem Header="清空掩膜区域"
+                              Command="{Binding ClearBrushMaskCommand}" />
+                    <Separator />
+                    <MenuItem Header="保存原图 (PNG)..."
+                              Command="{Binding SaveOriginalImageCommand}" />
+                    <MenuItem Header="保存视图截图 (PNG)..."
+                              Command="{Binding SaveRenderedViewCommand}" />
+                  </ContextMenu>
+                </Grid.ContextMenu>
+
+                <!-- Layer 1 [Pure WPF Surface]: 承载 WriteableBitmap + 叠加几何/文本 + 6 种交互 ROI + 十字准星 + 笔刷光标 -->
+                <Border x:Name="PART_SurfaceHost"
+                        Background="Transparent"
+                        ClipToBounds="True" />
+
+                <!-- Layer 2 [Empty]: 无图像时的空态占位层（100% 兼容 Phase 0 MainWindow XAML 子元素写法） -->
+                <Grid x:Name="PART_EmptyPlaceholderHost"
+                      IsHitTestVisible="False">
+                  <ContentPresenter x:Name="PART_EmptyPlaceholder"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    Margin="16" />
+                </Grid>
+
+                <!-- Layer 3A [HUD Top]: 左上角标题胶囊 + 右上角半透明浮层工具条 -->
+                <Grid x:Name="PART_TopHudGrid"
+                      VerticalAlignment="Top"
+                      Margin="10,10,10,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <!-- 左上角标题胶囊 -->
+                  <Border x:Name="PART_TitleBadge"
+                          Grid.Column="0"
+                          Background="#CC141C26"
+                          BorderBrush="#66314056"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          Padding="10,5"
+                          VerticalAlignment="Top">
+                    <Border Background="{DynamicResource Brush.Bg.CanvasOverlay}"
+                            CornerRadius="5"
+                            Margin="-10,-5"
+                            Padding="10,5">
+                      <TextBlock Text="{TemplateBinding CanvasTitle}"
+                                 Foreground="#FFF1F5F9"
+                                 FontSize="12"
+                                 FontWeight="SemiBold"
+                                 VerticalAlignment="Center" />
+                    </Border>
+                  </Border>
+
+                  <!-- 右上角半透明工具条与笔刷子面板 -->
+                  <StackPanel Grid.Column="2"
+                              Orientation="Vertical"
+                              HorizontalAlignment="Right">
+                    <Border Background="#D9141C26"
+                            BorderBrush="#88314056"
+                            BorderThickness="1"
+                            CornerRadius="6">
+                      <Border Background="{DynamicResource Brush.Bg.CanvasOverlay}"
+                              CornerRadius="6"
+                              Padding="4,3">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button Content="自适应"
+                                  ToolTip="自适应图像到窗口"
+                                  Style="{StaticResource VisionCanvasHudButtonStyle}"
+                                  Command="{Binding FitCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                          <Button Content="1:1"
+                                  ToolTip="按 1:1 像素比例居中显示"
+                                  Style="{StaticResource VisionCanvasHudButtonStyle}"
+                                  Command="{Binding Zoom1To1Command, RelativeSource={RelativeSource TemplatedParent}}" />
+                          <ToggleButton Content="十字"
+                                        ToolTip="开关中心十字准星"
+                                        Style="{StaticResource VisionCanvasHudToggleStyle}"
+                                        IsChecked="{Binding ShowCrosshair, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+
+                          <Border Width="1"
+                                  Height="16"
+                                  Margin="5,0"
+                                  Background="#66475B78" />
+
+                          <!-- 交互模式三态分段按钮（CommandParameter 必须位于 Command 之前，确保首次 CanExecute 收到有效枚举值） -->
+                          <Button x:Name="PART_ModePanZoomButton"
+                                  Content="漫游"
+                                  ToolTip="漫游与缩放模式"
+                                  Style="{StaticResource VisionCanvasModeButtonStyle}"
+                                  CommandParameter="{x:Static canvas:CanvasInteractionMode.PanZoom}"
+                                  Command="{Binding SetInteractionModeCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                          <Button x:Name="PART_ModeEditRoiButton"
+                                  Content="ROI"
+                                  ToolTip="ROI 交互编辑模式（锁定底图）"
+                                  Style="{StaticResource VisionCanvasModeButtonStyle}"
+                                  CommandParameter="{x:Static canvas:CanvasInteractionMode.EditRoi}"
+                                  Command="{Binding SetInteractionModeCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                          <Button x:Name="PART_ModeBrushMaskButton"
+                                  Content="笔刷"
+                                  ToolTip="掩膜笔刷模式（锁定底图，非阻塞涂抹/擦除）"
+                                  Style="{StaticResource VisionCanvasModeButtonStyle}"
+                                  CommandParameter="{x:Static canvas:CanvasInteractionMode.BrushMask}"
+                                  Command="{Binding SetInteractionModeCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </StackPanel>
+                      </Border>
+                    </Border>
+
+                    <!-- 掩膜笔刷参数浮动条：仅 BrushMask 模式展开 -->
+                    <Border x:Name="PART_BrushSubToolbar"
+                            Margin="0,6,0,0"
+                            Visibility="Collapsed"
+                            Background="#D9141C26"
+                            BorderBrush="#88314056"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            HorizontalAlignment="Right">
+                      <Border Background="{DynamicResource Brush.Bg.CanvasOverlay}"
+                              CornerRadius="6"
+                              Padding="8,4">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <TextBlock Text="半径"
+                                     Foreground="#FFB8C4D4"
+                                     FontSize="11"
+                                     VerticalAlignment="Center"
+                                     Margin="0,0,6,0" />
+                          <Slider Width="92"
+                                  Minimum="2"
+                                  Maximum="200"
+                                  SmallChange="1"
+                                  LargeChange="10"
+                                  VerticalAlignment="Center"
+                                  Value="{Binding BrushRadiusPx, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                          <TextBlock Text="{Binding BrushRadiusPx, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0:F0}px}"
+                                     Foreground="#FFF1F5F9"
+                                     FontFamily="Cascadia Mono, Consolas, Courier New"
+                                     FontSize="11"
+                                     Width="40"
+                                     TextAlignment="Right"
+                                     VerticalAlignment="Center"
+                                     Margin="4,0,8,0" />
+
+                          <Button x:Name="PART_BrushAddButton"
+                                  Content="涂抹"
+                                  Style="{StaticResource VisionCanvasHudButtonStyle}"
+                                  CommandParameter="{x:Static canvas:BrushMaskAction.Add}"
+                                  Command="{Binding SetBrushActionCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                          <Button x:Name="PART_BrushEraseButton"
+                                  Content="擦除"
+                                  Style="{StaticResource VisionCanvasHudButtonStyle}"
+                                  CommandParameter="{x:Static canvas:BrushMaskAction.Erase}"
+                                  Command="{Binding SetBrushActionCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                          <Button Content="清空"
+                                  Style="{StaticResource VisionCanvasHudButtonStyle}"
+                                  Command="{Binding ClearBrushMaskCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </StackPanel>
+                      </Border>
+                    </Border>
+                  </StackPanel>
+                </Grid>
+
+                <!-- Layer 3B [HUD Bottom]: 底部半透明像素坐标与灰度状态条（等宽字体防刷新抖动） -->
+                <Border x:Name="PART_StatusBar"
+                        VerticalAlignment="Bottom"
+                        Background="#D9141C26"
+                        BorderBrush="#66314056"
+                        BorderThickness="0,1,0,0">
+                  <Border Background="{DynamicResource Brush.Bg.CanvasOverlay}"
+                          Padding="10,5">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ImageResolutionText, RelativeSource={RelativeSource TemplatedParent}}"
+                                   Foreground="#FFF1F5F9"
+                                   FontFamily="Cascadia Mono, Consolas, Courier New"
+                                   FontSize="11"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="  |  "
+                                   Foreground="#FF7F90A6"
+                                   FontFamily="Cascadia Mono, Consolas, Courier New"
+                                   FontSize="11"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ZoomPercentText, RelativeSource={RelativeSource TemplatedParent}}"
+                                   Foreground="#FF60A5FA"
+                                   FontFamily="Cascadia Mono, Consolas, Courier New"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+
+                      <TextBlock Grid.Column="2"
+                                 Text="{Binding PixelProbeText, RelativeSource={RelativeSource TemplatedParent}}"
+                                 Foreground="#FFF1F5F9"
+                                 FontFamily="Cascadia Mono, Consolas, Courier New"
+                                 FontSize="11"
+                                 VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </Border>
+              </Grid>
+            </Border>
+          </Border>
+
+          <ControlTemplate.Triggers>
+            <!-- 有图像时自动隐藏空态占位层 -->
+            <Trigger Property="HasFrame" Value="True">
+              <Setter TargetName="PART_EmptyPlaceholderHost" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+
+            <!-- 标题为空时隐藏左上角标题胶囊 -->
+            <Trigger Property="CanvasTitle" Value="">
+              <Setter TargetName="PART_TitleBadge" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="CanvasTitle" Value="{x:Null}">
+              <Setter TargetName="PART_TitleBadge" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+
+            <!-- 工具条与状态条显隐开关 -->
+            <Trigger Property="ShowOverlayToolbar" Value="False">
+              <Setter TargetName="PART_TopHudGrid" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="ShowStatusBar" Value="False">
+              <Setter TargetName="PART_StatusBar" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+
+            <!-- 交互模式高亮指示 -->
+            <Trigger Property="InteractionMode" Value="PanZoom">
+              <Setter TargetName="PART_ModePanZoomButton" Property="Background" Value="#FF2563EB" />
+              <Setter TargetName="PART_ModePanZoomButton" Property="BorderBrush" Value="#FF60A5FA" />
+            </Trigger>
+            <Trigger Property="InteractionMode" Value="EditRoi">
+              <Setter TargetName="PART_ModeEditRoiButton" Property="Background" Value="#FF2563EB" />
+              <Setter TargetName="PART_ModeEditRoiButton" Property="BorderBrush" Value="#FF60A5FA" />
+            </Trigger>
+            <Trigger Property="InteractionMode" Value="BrushMask">
+              <Setter TargetName="PART_ModeBrushMaskButton" Property="Background" Value="#FF2563EB" />
+              <Setter TargetName="PART_ModeBrushMaskButton" Property="BorderBrush" Value="#FF60A5FA" />
+              <Setter TargetName="PART_BrushSubToolbar" Property="Visibility" Value="Visible" />
+            </Trigger>
+
+            <!-- 笔刷动作高亮指示 -->
+            <Trigger Property="BrushAction" Value="Add">
+              <Setter TargetName="PART_BrushAddButton" Property="Background" Value="#FFDC2626" />
+              <Setter TargetName="PART_BrushAddButton" Property="BorderBrush" Value="#FFFCA5A5" />
+            </Trigger>
+            <Trigger Property="BrushAction" Value="Erase">
+              <Setter TargetName="PART_BrushEraseButton" Property="Background" Value="#FF2563EB" />
+              <Setter TargetName="PART_BrushEraseButton" Property="BorderBrush" Value="#FF60A5FA" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

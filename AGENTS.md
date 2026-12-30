@@ -1,14 +1,14 @@
 # Veyora 项目约定（AGENTS.md）
 
 > 本文件给所有进入 Veyora 仓库的 Agent 读：每次对话开始先读这里，再读与任务相关的 ADR 与阶段门禁。
-> 只写**长期有效**的约定，过时即改，不向下堆历史；进度写 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md)；阶段门禁写 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)；术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准；架构决策以 [`docs/adr/`](docs/adr/) 为准（[ADR-001](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [ADR-006](docs/adr/ADR-006-offline-migrator.md)）。
+> 只写**长期有效**的约定，过时即改，不向下堆历史；进度写 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md)；阶段门禁写 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)；术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准；架构决策以 [`docs/adr/`](docs/adr/) 为准（[ADR-001](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [ADR-007](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md)）。
 
 ## 1. 项目身份与技术栈
 
 - 项目名 **Veyora**：6418 螺丝锁付视觉检测软件的纯 WPF 深度重构。
 - 本地仓库 `E:\jst\6418new`；远端 `https://github.com/mengq12581/Veyora.git`。
 - 老仓库 `E:\jst\6418` **严格只读**：只用于查源码、取样图、取算法**黄金真值**；不写入、不在其中构建、不格式化、不建分支、不提交。
-- 技术栈（已拍板）：`.NET Framework 4.8`、C# 7.3、x64（对齐 HALCON 18.11 64 位；均以 `Directory.Build.props` / `.csproj` 实际配置为准）、100% 纯 WPF + MVVM（`CommunityToolkit.Mvvm`）、自建轻量现代工业风样式（不引入 HandyControl 等重型第三方 UI 库）、HALCON 18.11 原生 `HSmartWindowControlWPF`。
+- 技术栈（已拍板）：`.NET Framework 4.8`、C# 7.3、x64（对齐 HALCON 18.11 64 位；均以 `Directory.Build.props` / `.csproj` 实际配置为准）、100% 纯 WPF + MVVM（`CommunityToolkit.Mvvm`）、自建轻量现代工业风样式（不引入 HandyControl 等重型第三方 UI 库）、HALCON 18.11 `HImage` 纯 WPF `WriteableBitmap` 画布（见 [ADR-007](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md)，现场与开发机均无 `hcanvas.dll`）。
 - 视觉库固定为 `lib/halcon18/` 内的 `Visiondotnet.dll` 18.11 与配套原生引擎；不升级，不混用本机其他 HALCON 版本。
 - 交付形态：独立上位机程序（`Veyora.Station6418.Wpf` 产线操作端、`Veyora.Studio.Wpf` 工程师编辑端），另有无界面接入 `Veyora.Mcp` 与独立无界面检测子进程（共用 `Veyora.Station6418.Domain` 内核）。
 - 遵循 `csharp-hmi-development` v4.1（编码规范、Agent 协作契约、安全铁律）与 `E:\mattpocock-skills` 的 ADR / GLOSSARY 格式约定。
@@ -22,7 +22,7 @@
 | 引擎 | `Veyora.Flow` | 树形 AST 流程引擎、条件块/循环块/变量表、强类型数据总线、`.rvproj.json` 读写 | `Core` |
 | 引擎 | `Veyora.Devices` | 相机 `ICameraDevice`（海康/Basler/离线）、工站通信 `IStationComms`（PLC/扫码枪/电批/MES） | `Core` |
 | 工站域 | `Veyora.Station6418.Domain` | 6418 锁付判定编排、多产品配方/外圈示教、双件 54 孔批处理、SQLite 追溯、统计 | `Core` `Halcon` `Flow` `Devices` |
-| 表现 | `Veyora.Wpf.Common` | 双主题 Token、公共 MVVM 控件、`VisionCanvasControl`（`HSmartWindowControlWPF` + ROI） | `Core` `Halcon` + `CommunityToolkit.Mvvm` |
+| 表现 | `Veyora.Wpf.Common` | 双主题 Token、公共 MVVM 控件、`VisionCanvasControl`（纯 WPF `WriteableBitmap` + 托管矢量 6-ROI，见 ADR-007） | `Core` `Halcon` + `CommunityToolkit.Mvvm` |
 | 表现 | `Veyora.Station6418.Wpf` | 产线操作端 EXE（浅色现代工控为主，可一键切深色） | `Wpf.Common` `Domain` |
 | 表现 | `Veyora.Studio.Wpf` | 工程师编辑端 EXE（深色视觉工作站） | `Wpf.Common` `Domain` |
 | 接入 | `Veyora.Mcp` | 原生 stdio JSON-RPC 2.0 MCP Server，dev / field 双模式 | `Domain` |
@@ -54,7 +54,7 @@
 - **零静态可变全局状态**：禁止 `Sol.mSol` 式全局单例字段与静态事件；流程会话、配方、数据总线、设备会话、日志一律依赖注入、按实例持有。
 - **算子与 UI 解耦**：算子只实现纯 C# 契约 `IVisionOperator` 并返回 `OperationResult<T>`；参数编辑器通过 `IOperatorEditorFactory` 仅在 WPF 宿主注册；算子不得知道任何窗口或控件类型。
 - **失败语义显式**：禁止空 `catch {}`、禁止吞异常伪造成功；必须区分业务 NG、算法失败、用户取消（`OperationCanceledException`）、设备故障；错误信息带上下文；动作类超时先核对设备状态再决定是否重试。
-- **资源所有权明确**：`HObject`（`HImage`/`HRegion`）、`HDrawingObject`、相机/通信句柄必须写明创建者、持有者与释放时机；`HDrawingObject` 回调委托必须强引用保活；禁止 `GC.Collect()` 掩盖泄漏。
+- **资源所有权明确**：`HObject`（`HImage`/`HRegion`）、相机/通信句柄必须写明创建者、持有者与释放时机；画布 ROI 交互已按 [ADR-007](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) 改为纯托管矢量引擎（不持有 `HDrawingObject`），若未来引入任何非托管回调委托仍必须强引用保活；禁止 `GC.Collect()` 掩盖泄漏。
 - **MVVM 分层**：View/XAML 只管布局、样式、绑定与输入反馈；Code-behind 只管焦点、缩放、拖拽、窗口句柄与生命周期适配；ViewModel 管界面状态、命令、校验与调用服务，不持有窗口/控件、不直接调相机/PLC SDK；Model/Domain 不依赖任何 WPF 类型；Service 编排流程并向调用方返回结果与错误，不直接更新 UI。
 
 ### 4.2 编码与协作（`csharp-hmi-development` v4.1）
@@ -98,13 +98,13 @@
 ## 6. 已确认的关键结论（2026-12-30）
 
 - 项目名 **Veyora**；新仓 `E:\jst\6418new`（远端 `https://github.com/mengq12581/Veyora.git`）；老仓 `E:\jst\6418` 严格只读，作为算法**黄金真值**裁判与样图来源。
-- 技术栈 W2 + F1 + 2A：`.NET Framework 4.8`、100% 纯 WPF + MVVM（`CommunityToolkit.Mvvm`）、自建轻量现代工业风样式（不引入 HandyControl 等重型第三方 UI 库）、HALCON 18.11 原生 `HSmartWindowControlWPF`；零 WinForms / `RexUI` / `WinFormsUI` / `BinaryFormatter` 残余。
+- 技术栈 W2 + F1 + 2A：`.NET Framework 4.8`、100% 纯 WPF + MVVM（`CommunityToolkit.Mvvm`）、自建轻量现代工业风样式（不引入 HandyControl 等重型第三方 UI 库）、HALCON 18.11 `HImage` 纯 WPF `WriteableBitmap` 画布（[ADR-007](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md)，原 `HSmartWindowControlWPF` 方案已修订）；零 WinForms / `RexUI` / `WinFormsUI` / `BinaryFormatter` 残余。
 - 功能范围按 **档位 1（精简实用档）** 执行，详见 [`docs/adr/ADR-004-plugin-scope-tier1.md`](docs/adr/ADR-004-plugin-scope-tier1.md)。
 - 10 工程固定为：`Veyora.Core`、`Veyora.Halcon`、`Veyora.Flow`、`Veyora.Devices`、`Veyora.Station6418.Domain`、`Veyora.Wpf.Common`、`Veyora.Station6418.Wpf`、`Veyora.Studio.Wpf`、`Veyora.Mcp`、`Veyora.Tests`。
 - 确认清单 **V01–V07 暂不作为当前离线重铸的阻塞项**；涉及真实硬件的语义仍保持“待确认”，上机前按确认流程补齐。
-- 架构决策 [`ADR-001`](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [`ADR-005`](docs/adr/ADR-005-native-wpf-theme-and-dual-repo.md) 与 [`ADR-006`](docs/adr/ADR-006-offline-migrator.md) 已接受并生效（ADR-006 修订 ADR-002/003 中迁移器归属）。
+- 架构决策 [`ADR-001`](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [`ADR-006`](docs/adr/ADR-006-offline-migrator.md) 与 [`ADR-007`](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) 已接受并生效（ADR-006 修订 ADR-002/003 中迁移器归属；ADR-007 修订 ADR-001 画布基座为纯 WPF `WriteableBitmap` + 托管矢量 6-ROI 引擎）。
 
 ## 7. 当前阶段
 
-- **Phase 0：基线冻结与新底座立项**。文档底座于 2026-12-30 建立；工程骨架、离线依赖、黄金真值快照、只读 `LegacyRvMigrator` 与基线核验按 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md) 推进。
-- 未过 Phase 0 硬性门禁，不得宣称 Phase 0 完成或进入 Phase 1 验收。
+- **Phase 2：纯 WPF 公共基座与 HALCON 画布引擎**已完成收口（2026-12-31，见 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md) 与 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md) 勾选）。
+- 下一步进入 **Phase 3：操作端 `Veyora.Station6418.Wpf` 纯 WPF 重铸**；未过 Phase 3 硬性门禁，不得宣称 Phase 3 完成。

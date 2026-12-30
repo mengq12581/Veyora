@@ -1,6 +1,8 @@
 # ADR-001：采用 HALCON 18.11 原生 `HSmartWindowControlWPF` 构建纯 WPF 视觉画布与 ROI 引擎
 
-- 状态：已接受（Accepted）
+> **修订说明（2026-12-31）**：Phase 2 实机真窗体测试实证，老仓 `E:\jst\6418` 与本机均无 HALCON 18.11 的 `hcanvas.dll`（仅 `Vision.dll` + `Visiondotnet.dll`），缺该文件时 `HSmartWindowControlWPF` 退化为旧 Win32 窗口并报 `#5190`/`#5123`。画布基座与 ROI 交互实现已由 [ADR-007](ADR-007-pure-wpf-canvas-without-hcanvas.md) 修订为 100% 纯 WPF `WriteableBitmap` + 托管 WPF `DrawingContext` 矢量 6-ROI 引擎，对外公开契约保持 100% 不变；下文涉及 `HSmartWindowControlWPF` / `HDrawingObject` 基座与回调保活的条款由 ADR-007 取代，其余工程约束继续有效。
+
+- 状态：已接受（Accepted）；画布基座与 ROI 交互实现已由 [ADR-007](ADR-007-pure-wpf-canvas-without-hcanvas.md) 修订
 - 日期：2026-12-30
 - 关联：[AGENTS.md](../../AGENTS.md)、[路线图与阶段验收标准](../00-路线图与阶段验收标准.md)、[GLOSSARY.md](../../GLOSSARY.md)
 

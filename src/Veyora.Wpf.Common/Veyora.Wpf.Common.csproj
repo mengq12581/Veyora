@@ -11,6 +11,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="visiondotnet">
+      <HintPath>..\..\lib\halcon18\Visiondotnet.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
   </ItemGroup>
 </Project>

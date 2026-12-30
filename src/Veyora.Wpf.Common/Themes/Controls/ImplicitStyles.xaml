@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    VeyoraTheme.xaml 作用域内的默认隐式样式：仅在宿主主动合并 VeyoraTheme.xaml 时生效，
+    不会污染未声明 Veyora 主题的独立窗口或第三方控件。
+  -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/BaseControls.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <Style TargetType="{x:Type Button}" BasedOn="{StaticResource VeyoraSecondaryButtonStyle}" />
+  <Style TargetType="{x:Type ToggleButton}" BasedOn="{StaticResource VeyoraTogglePillStyle}" />
+  <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource VeyoraTextBoxStyle}" />
+  <Style TargetType="{x:Type PasswordBox}" BasedOn="{StaticResource VeyoraPasswordBoxStyle}" />
+  <Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource VeyoraComboBoxStyle}" />
+  <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource VeyoraCheckBoxStyle}" />
+  <Style TargetType="{x:Type RadioButton}" BasedOn="{StaticResource VeyoraRadioButtonStyle}" />
+  <Style TargetType="{x:Type DataGrid}" BasedOn="{StaticResource VeyoraDataGridStyle}" />
+  <Style TargetType="{x:Type TabControl}" BasedOn="{StaticResource VeyoraTabControlStyle}" />
+  <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource VeyoraScrollBarStyle}" />
+  <Style TargetType="{x:Type ListBox}" BasedOn="{StaticResource VeyoraListBoxStyle}" />
+</ResourceDictionary>

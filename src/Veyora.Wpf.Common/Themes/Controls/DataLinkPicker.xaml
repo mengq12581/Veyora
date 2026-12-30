@@ -1,0 +1,174 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Tokens/TypographyAndMetrics.xaml" />
+    <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/BaseControls.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <!-- ============================ DataLinkPickerControl ============================ -->
+
+  <Style TargetType="{x:Type controls:DataLinkPickerControl}">
+    <Setter Property="FontFamily" Value="{StaticResource Font.Family.Ui}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type controls:DataLinkPickerControl}">
+          <Border Background="{DynamicResource Brush.Bg.Surface}"
+                  BorderBrush="{DynamicResource Brush.Border.Default}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource Radius.Lg}"
+                  Padding="12">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="PART_SearchBox"
+                         Grid.Column="0"
+                         Style="{StaticResource VeyoraTextBoxStyle}"
+                         MinWidth="200" />
+                <CheckBox x:Name="PART_ShowIncompatibleBox"
+                          Grid.Column="1"
+                          Style="{StaticResource VeyoraCheckBoxStyle}"
+                          Content="显示不兼容端口"
+                          Margin="12,0,0,0" />
+              </Grid>
+
+              <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="220" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ListBox x:Name="PART_NodeList"
+                         Grid.Column="0"
+                         Style="{StaticResource VeyoraListBoxStyle}"
+                         DisplayMemberPath="DisplayName"
+                         Margin="0,0,10,0" />
+                <Grid Grid.Column="1">
+                  <ListBox x:Name="PART_CandidateList" Style="{StaticResource VeyoraListBoxStyle}">
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource VeyoraListBoxItemStyle}">
+                        <Setter Property="IsEnabled" Value="{Binding IsCompatible}" />
+                      </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0">
+                            <TextBlock Text="{Binding PortDisplay}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Text.Primary}"
+                                       FontSize="{StaticResource Font.Size.Body}" />
+                            <TextBlock Text="{Binding Expression}"
+                                       FontFamily="{StaticResource Font.Family.Mono}"
+                                       FontSize="{StaticResource Font.Size.Caption}"
+                                       Foreground="{DynamicResource Brush.Text.Muted}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Margin="8,0,0,0" HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding TypeAndUnit}"
+                                       FontSize="{StaticResource Font.Size.Caption}"
+                                       Foreground="{DynamicResource Brush.Text.Secondary}"
+                                       HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding PreviewText}"
+                                       FontFamily="{StaticResource Font.Family.Mono}"
+                                       FontSize="{StaticResource Font.Size.Caption}"
+                                       Foreground="{DynamicResource Brush.Text.Muted}"
+                                       HorizontalAlignment="Right" />
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock x:Name="PART_EmptyText"
+                             Text="没有匹配的端口"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             FontSize="{StaticResource Font.Size.Body}"
+                             Foreground="{DynamicResource Brush.Text.Muted}"
+                             Visibility="Collapsed" />
+                </Grid>
+              </Grid>
+
+              <Border Grid.Row="2"
+                      Margin="0,10,0,0"
+                      Padding="10,6"
+                      CornerRadius="{StaticResource Radius.Md}"
+                      Background="{DynamicResource Brush.Bg.Subtle}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="当前选择："
+                             FontSize="{StaticResource Font.Size.BodySm}"
+                             Foreground="{DynamicResource Brush.Text.Muted}"
+                             VerticalAlignment="Center" />
+                  <TextBlock x:Name="PART_SelectedExpressionText"
+                             Text="未选择链接"
+                             FontFamily="{StaticResource Font.Family.Mono}"
+                             FontSize="{StaticResource Font.Size.BodySm}"
+                             Foreground="{DynamicResource Brush.Text.Primary}"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ============================ DataLinkPickerBox ============================ -->
+
+  <Style TargetType="{x:Type controls:DataLinkPickerBox}">
+    <Setter Property="FontFamily" Value="{StaticResource Font.Family.Ui}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type controls:DataLinkPickerBox}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="ExpressionBox"
+                     Grid.Column="0"
+                     Style="{StaticResource VeyoraTextBoxStyle}"
+                     IsReadOnly="True"
+                     FontFamily="{StaticResource Font.Family.Mono}"
+                     Text="{Binding SelectedExpression, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding SelectedTypeText, RelativeSource={RelativeSource TemplatedParent}}"
+                       Margin="8,0,8,0"
+                       VerticalAlignment="Center"
+                       FontSize="{StaticResource Font.Size.BodySm}"
+                       Foreground="{DynamicResource Brush.Text.Secondary}" />
+            <Button Grid.Column="2"
+                    Content="选择链接…"
+                    Style="{StaticResource VeyoraSecondaryButtonStyle}"
+                    Command="{Binding PickCommand, RelativeSource={RelativeSource TemplatedParent}}"
+                    Margin="0,0,6,0" />
+            <Button Grid.Column="3"
+                    Content="清除"
+                    Style="{StaticResource VeyoraGhostButtonStyle}"
+                    Command="{Binding ClearCommand, RelativeSource={RelativeSource TemplatedParent}}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>
