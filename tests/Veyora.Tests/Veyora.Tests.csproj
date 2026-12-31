@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\Veyora.Halcon\Veyora.Halcon.csproj" />
     <ProjectReference Include="..\..\src\Veyora.Flow\Veyora.Flow.csproj" />
     <ProjectReference Include="..\..\src\Veyora.Devices\Veyora.Devices.csproj" />
+    <ProjectReference Include="..\..\src\Veyora.Platform\Veyora.Platform.csproj" />
     <ProjectReference Include="..\..\src\Veyora.Station6418.Domain\Veyora.Station6418.Domain.csproj" />
     <ProjectReference Include="..\..\src\Veyora.Wpf.Common\Veyora.Wpf.Common.csproj" />
     <ProjectReference Include="..\..\src\Veyora.Station6418.Wpf\Veyora.Station6418.Wpf.csproj" />

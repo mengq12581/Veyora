@@ -9,6 +9,7 @@ using Veyora.Core;
 using Veyora.Devices;
 using Veyora.Flow;
 using Veyora.Halcon;
+using Veyora.Platform;
 using Veyora.Station6418.Domain;
 using Veyora.Wpf.Common.ViewModels;
 
@@ -64,6 +65,7 @@ namespace Veyora.Tests
                 typeof(HalconRuntimeProbe).Assembly,
                 typeof(IFlowNode).Assembly,
                 typeof(ICameraDevice).Assembly,
+                typeof(PlatformToolRegistry).Assembly,
                 typeof(PartRecipe).Assembly,
                 typeof(ViewModelBase).Assembly
             };
@@ -85,6 +87,18 @@ namespace Veyora.Tests
             Assert.IsFalse(
                 coreRefs.Any(name => name.IndexOf("Presentation", StringComparison.OrdinalIgnoreCase) >= 0),
                 "Veyora.Core 不得引用 WPF 程序集。");
+
+            string[] platformRefs = typeof(PlatformToolRegistry).Assembly.GetReferencedAssemblies().Select(a => a.Name).ToArray();
+            Assert.IsFalse(
+                platformRefs.Any(name => name.IndexOf("Presentation", StringComparison.OrdinalIgnoreCase) >= 0 || string.Equals(name, "WindowsBase", StringComparison.OrdinalIgnoreCase)),
+                "Veyora.Platform 不得引用任何 WPF 程序集。");
+            Assert.IsFalse(
+                platformRefs.Contains("Veyora.Station6418.Domain"),
+                "Veyora.Platform 不得引用 6418 领域程序集。");
+
+            string[] flowRefs = typeof(IFlowNodeHandler).Assembly.GetReferencedAssemblies().Select(a => a.Name).ToArray();
+            Assert.IsFalse(flowRefs.Contains("Veyora.Halcon") || flowRefs.Contains("Veyora.Devices"),
+                "Veyora.Flow 引擎层不得反向依赖视觉或设备层。");
         }
     }
 }

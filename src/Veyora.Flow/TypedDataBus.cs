@@ -72,6 +72,34 @@ namespace Veyora.Flow
         }
 
         /// <summary>
+        /// 返回指定节点当前已发布到总线的全部端口名（按 <c>StringComparer.Ordinal</c> 升序）。
+        /// 供属性检查器与工具目录一致性回归使用，不返回端口值也不改变所有权。
+        /// </summary>
+        public IReadOnlyList<string> GetPortNames(string nodeName)
+        {
+            var names = new List<string>();
+            if (string.IsNullOrEmpty(nodeName))
+            {
+                return names.AsReadOnly();
+            }
+
+            lock (_sync)
+            {
+                ThrowIfDisposed();
+                foreach (BusKey key in _entries.Keys)
+                {
+                    if (string.Equals(key.NodeName, nodeName, StringComparison.Ordinal))
+                    {
+                        names.Add(key.PortName);
+                    }
+                }
+            }
+
+            names.Sort(StringComparer.Ordinal);
+            return names.AsReadOnly();
+        }
+
+        /// <summary>
         /// 节点执行前强制清空该节点全部端口，防止失败后残留上一轮或半途输出；被接管资源一并释放。
         /// </summary>
         public void ClearNode(string nodeName)

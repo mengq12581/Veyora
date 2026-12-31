@@ -180,7 +180,7 @@ namespace Veyora.Tests.Integration
             // 模板路径非法时同样返回 ValidationError 而非抛出未捕获异常。
             ProjectFlow<StationData> badModelFlow = ProjectJson.Read<StationData>(
                 File.ReadAllText(Path.Combine(migratedDir, "6418-products.rvproj.json"))).Flows.Single();
-            ProjectNode matchingNode = badModelFlow.Nodes.First(n => n.Kind == NodeType.Matching);
+            ProjectNode matchingNode = badModelFlow.Nodes.First(n => n.ToolTypeId == ToolTypeIds.Matching);
             matchingNode.ModelPath = "models/bad\0|<>model.shm";
 
             OperationResult<RimTeachingSession> badModelResult = await service.PrepareSessionAsync(

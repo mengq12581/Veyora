@@ -78,7 +78,7 @@ namespace Veyora.Tests
                 Assert.AreEqual((string)module["name"], node.Name);
                 Assert.AreEqual((bool)module["Enable"], node.IsEnabled);
                 string kind = ((string)module["type"]).Split('.')[1];
-                Assert.AreEqual(kind == "MeasCircle" ? "MeasureCircle" : kind == "IF" ? "Condition" : kind, node.Kind.ToString());
+                Assert.AreEqual(kind == "MeasCircle" ? "MeasureCircle" : kind == "IF" ? "Condition" : kind, node.ToolTypeId);
                 foreach (var field in ((JObject)module["parameters"]).Properties())
                 {
                     if (new[] { "Before", "After", "Detail", "mError", "NoFit", "mOffsetX", "mOffsetY", "mOffsetPhi", "ExpectedWidth", "ExpectedHeight" }.Contains(field.Name))
@@ -92,7 +92,7 @@ namespace Veyora.Tests
                     }
                     Assert.IsTrue(JToken.DeepEquals(field.Value, node.Parameters[field.Name]), node.Name + "." + field.Name);
                 }
-                if (node.Kind == NodeType.Matching)
+                if (node.ToolTypeId == ToolTypeIds.Matching)
                 {
                     StringAssert.StartsWith(node.ModelPath, "models/");
                     using (var model = new HShapeModel())

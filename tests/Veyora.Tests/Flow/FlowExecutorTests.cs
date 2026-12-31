@@ -22,12 +22,12 @@ namespace Veyora.Tests.Flow
         public async Task ExecuteFlow_RunsSequentiallyAndBuildsReports()
         {
             var order = new List<string>();
-            var first = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var first = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 order.Add("A");
                 return OperationResult.Ok();
             });
-            var second = DelegateNodeHandler.Sync(NodeType.Matching, request =>
+            var second = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request =>
             {
                 order.Add("B");
                 return OperationResult.Ok();
@@ -35,10 +35,10 @@ namespace Veyora.Tests.Flow
             FlowNodeHandlerRegistry registry = CreateRegistry(first, second);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow("顺序流程");
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "节点A"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值0", new JObject { ["target"] = "x", ["value"] = 1.0 }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["durationMs"] = 1 }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "节点B"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "节点A"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值0", new JObject { ["target"] = "x", ["value"] = 1.0 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["durationMs"] = 1 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "节点B"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -66,13 +66,13 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task ExecuteFlow_DisabledNodeIsSkippedAndReported()
         {
-            var disabled = DelegateNodeHandler.Sync(NodeType.Camera, request => OperationResult.Ok());
-            var enabled = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
+            var disabled = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request => OperationResult.Ok());
+            var enabled = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(disabled, enabled);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "禁用节点", null, false));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "启用节点"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "禁用节点", null, false));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "启用节点"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -92,14 +92,14 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task ExecuteFlow_StopOnFailureStopsAtFirstFailureAndPropagatesKind()
         {
-            var failing = DelegateNodeHandler.Sync(NodeType.Camera,
+            var failing = DelegateNodeHandler.Sync(ToolTypeIds.Camera,
                 request => OperationResult.Fail(OperationFailureKind.AlgorithmFailed, "A_FAIL", "节点A失败"));
-            var tail = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
+            var tail = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(failing, tail);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "节点A"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "尾部"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "节点A"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "尾部"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -120,12 +120,12 @@ namespace Veyora.Tests.Flow
         public async Task ExecuteFlow_ContinueAlgorithmFailureClearsPortsAndContinuesToJudge()
         {
             bool sawOldPort = true;
-            var failingUpstream = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var failingUpstream = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("上游", "Value", 123.0);
                 return OperationResult.Fail(OperationFailureKind.AlgorithmFailed, "UPSTREAM_FAIL", "上游算子失败");
             });
-            var judge = DelegateNodeHandler.Sync(NodeType.Matching, request =>
+            var judge = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request =>
             {
                 sawOldPort = request.DataBus.TryGet<double>("上游", "Value", out double _);
                 return OperationResult.Ok();
@@ -133,8 +133,8 @@ namespace Veyora.Tests.Flow
             FlowNodeHandlerRegistry registry = CreateRegistry(failingUpstream, judge);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "上游"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "判定"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "上游"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "判定"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -165,13 +165,13 @@ namespace Veyora.Tests.Flow
 
             foreach (OperationResult terminal in terminalFailures)
             {
-                var failing = DelegateNodeHandler.Sync(NodeType.Camera, request => terminal);
-                var tail = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
+                var failing = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request => terminal);
+                var tail = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
                 FlowNodeHandlerRegistry registry = CreateRegistry(failing, tail);
 
                 ProjectFlow<object> flow = FlowTestKit.NewFlow();
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "上游"));
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "判定"));
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "上游"));
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "判定"));
 
                 using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
                 {
@@ -191,12 +191,12 @@ namespace Veyora.Tests.Flow
         public async Task ExecuteFlow_ClearNodeBeforeExecutionRemovesPreviousSameNameOutputs()
         {
             bool sawPreviousOutput = true;
-            var first = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var first = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("重名节点", "Stale", 42.0);
                 return OperationResult.Ok();
             });
-            var second = DelegateNodeHandler.Sync(NodeType.Matching, request =>
+            var second = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request =>
             {
                 sawPreviousOutput = request.DataBus.TryGet<double>("重名节点", "Stale", out double _);
                 return OperationResult.Ok();
@@ -204,8 +204,8 @@ namespace Veyora.Tests.Flow
             FlowNodeHandlerRegistry registry = CreateRegistry(first, second);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "重名节点"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "重名节点"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "重名节点"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "重名节点"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -220,7 +220,7 @@ namespace Veyora.Tests.Flow
         public async Task ExecuteFlow_HandlerExceptionIsCapturedAndRecoveryOnNextRun()
         {
             bool shouldThrow = true;
-            var throwing = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var throwing = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 if (shouldThrow)
                 {
@@ -229,12 +229,12 @@ namespace Veyora.Tests.Flow
 
                 return OperationResult.Ok();
             });
-            var tail = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
+            var tail = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(throwing, tail);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "异常节点"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "尾部"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "异常节点"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "尾部"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -261,7 +261,7 @@ namespace Veyora.Tests.Flow
         {
             var registry = new FlowNodeHandlerRegistry();
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值0", new JObject { ["target"] = "x", ["value"] = 1.0 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值0", new JObject { ["target"] = "x", ["value"] = 1.0 }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -295,16 +295,16 @@ namespace Veyora.Tests.Flow
             };
 
             FlowNodeHandlerRegistry registryA = FlowNodeHandlerRegistry.CreateBuiltIn();
-            registryA.Register(new DelegateNodeHandler(NodeType.Camera, probe));
+            registryA.Register(new DelegateNodeHandler(ToolTypeIds.Camera, probe));
             FlowNodeHandlerRegistry registryB = FlowNodeHandlerRegistry.CreateBuiltIn();
-            registryB.Register(new DelegateNodeHandler(NodeType.Camera, probe));
+            registryB.Register(new DelegateNodeHandler(ToolTypeIds.Camera, probe));
 
             ProjectFlow<object> flowA = FlowTestKit.NewFlow("流程A");
-            flowA.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值", new JObject { ["target"] = "value", ["value"] = 1.0 }));
-            flowA.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flowA.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值", new JObject { ["target"] = "value", ["value"] = 1.0 }));
+            flowA.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
             ProjectFlow<object> flowB = FlowTestKit.NewFlow("流程B");
-            flowB.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值", new JObject { ["target"] = "value", ["value"] = 2.0 }));
-            flowB.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flowB.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值", new JObject { ["target"] = "value", ["value"] = 2.0 }));
+            flowB.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
             using (var executorA = new FlowExecutor(registryA, NullVeyoraLogger.Instance))
             using (var executorB = new FlowExecutor(registryB, NullVeyoraLogger.Instance))
@@ -337,7 +337,7 @@ namespace Veyora.Tests.Flow
             var firstEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             int calls = 0;
-            var handler = new DelegateNodeHandler(NodeType.Camera, async (request, ct) =>
+            var handler = new DelegateNodeHandler(ToolTypeIds.Camera, async (request, ct) =>
             {
                 int call = Interlocked.Increment(ref calls);
                 if (call == 1)
@@ -350,7 +350,7 @@ namespace Veyora.Tests.Flow
             });
             FlowNodeHandlerRegistry registry = CreateRegistry(handler);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -380,13 +380,13 @@ namespace Veyora.Tests.Flow
         public async Task TargetedCancellation_DoesNotAffectSiblingExecutor()
         {
             var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var blocking = new DelegateNodeHandler(NodeType.Camera, async (request, ct) =>
+            var blocking = new DelegateNodeHandler(ToolTypeIds.Camera, async (request, ct) =>
             {
                 entered.TrySetResult(true);
                 await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
                 return OperationResult.Ok();
             });
-            var sibling = new DelegateNodeHandler(NodeType.Matching, async (request, ct) =>
+            var sibling = new DelegateNodeHandler(ToolTypeIds.Matching, async (request, ct) =>
             {
                 await Task.Delay(60, ct).ConfigureAwait(false);
                 return OperationResult.Ok();
@@ -395,9 +395,9 @@ namespace Veyora.Tests.Flow
             FlowNodeHandlerRegistry registryB = CreateRegistry(sibling);
 
             ProjectFlow<object> flowA = FlowTestKit.NewFlow("A");
-            flowA.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "阻塞"));
+            flowA.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "阻塞"));
             ProjectFlow<object> flowB = FlowTestKit.NewFlow("B");
-            flowB.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "兄弟"));
+            flowB.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "兄弟"));
 
             using (var executorA = new FlowExecutor(registryA, NullVeyoraLogger.Instance))
             using (var executorB = new FlowExecutor(registryB, NullVeyoraLogger.Instance))
@@ -423,11 +423,11 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Cancellation_StopsFlowMarksRemainingNodesSkipped()
         {
-            var tail = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
+            var tail = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(tail);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["durationMs"] = 5000 }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Matching, "尾部"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["durationMs"] = 5000 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Matching, "尾部"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             using (var cts = new CancellationTokenSource())
@@ -452,7 +452,7 @@ namespace Veyora.Tests.Flow
         {
             var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             int calls = 0;
-            var handler = new DelegateNodeHandler(NodeType.Camera, async (request, ct) =>
+            var handler = new DelegateNodeHandler(ToolTypeIds.Camera, async (request, ct) =>
             {
                 int call = Interlocked.Increment(ref calls);
                 if (call == 1)
@@ -465,7 +465,7 @@ namespace Veyora.Tests.Flow
             });
             FlowNodeHandlerRegistry registry = CreateRegistry(handler);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             using (var cts1 = new CancellationTokenSource())
@@ -499,7 +499,7 @@ namespace Veyora.Tests.Flow
             {
                 int cycle = i;
                 TrackedDisposable current = null;
-                var handler = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+                var handler = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
                 {
                     current = new TrackedDisposable("cycle-" + cycle);
                     request.DataBus.Set("探针", "Handle", current, true);
@@ -508,7 +508,7 @@ namespace Veyora.Tests.Flow
                 FlowNodeHandlerRegistry registry = FlowNodeHandlerRegistry.CreateBuiltIn();
                 registry.Register(handler);
                 ProjectFlow<object> flow = FlowTestKit.NewFlow();
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
                 var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance);
                 OperationResult<FlowRunReport> result = await executor.ExecuteFlowAsync(flow, FlowExecutionOptions.Default, CancellationToken.None);
@@ -532,11 +532,11 @@ namespace Veyora.Tests.Flow
         {
             var sink = new CollectingLogSink();
             var logger = new StructuredVeyoraLogger(VeyoraLogLevel.Debug, new ILogSink[] { sink });
-            var failing = DelegateNodeHandler.Sync(NodeType.Camera,
+            var failing = DelegateNodeHandler.Sync(ToolTypeIds.Camera,
                 request => OperationResult.Fail(OperationFailureKind.AlgorithmFailed, "LOG_FAIL", "失败示例"));
             FlowNodeHandlerRegistry registry = CreateRegistry(failing);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
             using (var executor = new FlowExecutor(registry, logger))
             {
@@ -561,7 +561,7 @@ namespace Veyora.Tests.Flow
             string sessionId = null;
             string nodeName = null;
             bool contextAvailable = false;
-            var probe = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var probe = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.Overrides.TryGetNodeOverride<double>("探针", "threshold", out threshold);
                 request.Overrides.TryGetAmbientValue<string>("color", out color);
@@ -574,7 +574,7 @@ namespace Veyora.Tests.Flow
             FlowNodeHandlerRegistry registry = CreateRegistry(probe);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Station = "工站A";
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
             var overrides = new FlowRunOverrides(
                 new Dictionary<string, IReadOnlyDictionary<string, object>>
@@ -600,7 +600,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task FlowRunReport_TryGetNodeReportReturnsLatestExecution()
         {
-            var body = DelegateNodeHandler.Sync(NodeType.Camera, request => OperationResult.Ok());
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(body);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Nodes.Add(FlowTestKit.Loop("循环0", new JObject
@@ -608,7 +608,7 @@ namespace Veyora.Tests.Flow
                 ["mode"] = "increment",
                 ["start"] = "1",
                 ["end"] = "2"
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "探针") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "探针") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -656,7 +656,7 @@ namespace Veyora.Tests.Flow
             FlowNodeHandlerRegistry registry = FlowNodeHandlerRegistry.CreateBuiltIn();
             Assert.ThrowsException<ArgumentNullException>(() => registry.Register(null));
 
-            var duplicate = new DelegateNodeHandler(NodeType.Assign, (request, ct) => Task.FromResult(OperationResult.Ok()));
+            var duplicate = new DelegateNodeHandler(ToolTypeIds.Assign, (request, ct) => Task.FromResult(OperationResult.Ok()));
             Assert.ThrowsException<InvalidOperationException>(() => registry.Register(duplicate));
         }
 
@@ -664,18 +664,18 @@ namespace Veyora.Tests.Flow
         public void FlowNodeHandlerRegistry_ResolvesAllSixBuiltInHandlers()
         {
             FlowNodeHandlerRegistry registry = FlowNodeHandlerRegistry.CreateBuiltIn();
-            foreach (NodeType kind in new[]
+            foreach (string kind in new[]
             {
-                NodeType.Condition, NodeType.Loop, NodeType.Assign, NodeType.DataCompute, NodeType.Delay, NodeType.BuildPp
+                ToolTypeIds.Condition, ToolTypeIds.Loop, ToolTypeIds.Assign, ToolTypeIds.DataCompute, ToolTypeIds.Delay, ToolTypeIds.BuildPp
             })
             {
                 IFlowNodeHandler handler;
-                Assert.IsTrue(registry.TryGetHandler(kind, out handler), kind.ToString());
-                Assert.AreEqual(kind, handler.SupportedKind);
+                Assert.IsTrue(registry.TryGetHandler(kind, out handler), kind);
+                Assert.AreEqual(kind, handler.ToolTypeId);
             }
 
             IFlowNodeHandler missing;
-            Assert.IsFalse(registry.TryGetHandler(NodeType.Camera, out missing));
+            Assert.IsFalse(registry.TryGetHandler(ToolTypeIds.Camera, out missing));
         }
 
         [TestMethod]
@@ -683,7 +683,7 @@ namespace Veyora.Tests.Flow
         {
             var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var handler = new DelegateNodeHandler(NodeType.Camera, async (request, ct) =>
+            var handler = new DelegateNodeHandler(ToolTypeIds.Camera, async (request, ct) =>
             {
                 entered.TrySetResult(true);
                 await release.Task.ConfigureAwait(false);
@@ -691,7 +691,7 @@ namespace Veyora.Tests.Flow
             });
             FlowNodeHandlerRegistry registry = CreateRegistry(handler);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "探针"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "探针"));
 
             var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance);
             try

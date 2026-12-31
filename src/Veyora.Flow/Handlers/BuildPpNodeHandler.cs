@@ -14,9 +14,9 @@ namespace Veyora.Flow
     public sealed class BuildPpNodeHandler : IFlowNodeHandler
     {
         /// <inheritdoc />
-        public NodeType SupportedKind
+        public string ToolTypeId
         {
-            get { return NodeType.BuildPp; }
+            get { return ToolTypeIds.BuildPp; }
         }
 
         /// <inheritdoc />

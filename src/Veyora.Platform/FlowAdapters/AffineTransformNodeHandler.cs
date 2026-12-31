@@ -7,7 +7,7 @@ using Veyora.Core.Geometry;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 仿射变换节点适配器：支持显式 2x3 矩阵或刚体起止位姿构造，并变换目标点坐标。
@@ -25,7 +25,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.AffineTransform;
+        public string ToolTypeId => ToolTypeIds.AffineTransform;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -71,7 +71,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.UpstreamLinkMissing,
+                        PlatformFlowErrorCodes.UpstreamLinkMissing,
                         "节点 " + request.NodeName + " 无法解析刚体变换起止位姿。"));
                 }
 
@@ -81,7 +81,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         built.FailureKind,
-                        StationFlowErrorCodes.AffineTransformFailed,
+                        PlatformFlowErrorCodes.AffineTransformFailed,
                         "节点 " + request.NodeName + " 构造仿射矩阵失败：" + built.Message));
                 }
 
@@ -89,11 +89,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             }
 
             string nodeName = request.NodeName;
-            request.DataBus.Set<AffineMatrix2D>(nodeName, StationFlowPorts.Matrix, matrix);
-            request.DataBus.Set<AffineMatrix2D>(nodeName, StationFlowPorts.HomMat2D, matrix);
+            request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.Matrix, matrix);
+            request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.HomMat2D, matrix);
 
-            if (!FlowAdapterHelpers.IsUnconfiguredLink(parameters.MapPointX)
-                && !FlowAdapterHelpers.IsUnconfiguredLink(parameters.MapPointY))
+            if (!PlatformFlowHelpers.IsUnconfiguredLink(parameters.MapPointX)
+                && !PlatformFlowHelpers.IsUnconfiguredLink(parameters.MapPointY))
             {
                 double pointX;
                 double pointY;
@@ -102,7 +102,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.UpstreamLinkMissing,
+                        PlatformFlowErrorCodes.UpstreamLinkMissing,
                         "节点 " + request.NodeName + " 无法解析待变换点坐标。"));
                 }
 
@@ -111,12 +111,12 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         mapped.FailureKind,
-                        StationFlowErrorCodes.AffineTransformFailed,
+                        PlatformFlowErrorCodes.AffineTransformFailed,
                         "节点 " + request.NodeName + " 点仿射变换失败：" + mapped.Message));
                 }
 
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.OutX, mapped.Value.OutX);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.OutY, mapped.Value.OutY);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.OutX, mapped.Value.OutX);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.OutY, mapped.Value.OutY);
             }
 
             return Task.FromResult(OperationResult.Ok());

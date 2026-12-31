@@ -21,7 +21,7 @@ namespace Veyora.Tests.Flow
         public async Task IncrementLoop_ExecutesInclusiveRangeWithIndexAndResult()
         {
             var indices = new List<double>();
-            var body = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 Assert.IsTrue(request.DataBus.TryGet<double>("循环0", "Index", out double index));
                 Assert.IsTrue(request.DataBus.TryGet<double>("循环0", "Result", out double result));
@@ -36,7 +36,7 @@ namespace Veyora.Tests.Flow
                 ["mForMode"] = "递增",
                 ["mStarStr"] = "1",
                 ["mOverStr"] = "3"
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "循环体") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "循环体") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -54,7 +54,7 @@ namespace Veyora.Tests.Flow
         public async Task DecrementLoop_ExecutesFromEndDownToStartInclusive()
         {
             var indices = new List<double>();
-            var body = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.TryGet<double>("循环0", "Index", out double index);
                 indices.Add(index);
@@ -67,7 +67,7 @@ namespace Veyora.Tests.Flow
                 ["mForMode"] = "递减",
                 ["mStarStr"] = "1",
                 ["mOverStr"] = "5"
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "循环体") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "循环体") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -80,7 +80,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Loop_ZeroIterationsSkipsBodyAndRecordsSkippedReports()
         {
-            var body = DelegateNodeHandler.Sync(NodeType.Camera, request => OperationResult.Ok());
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(body);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Nodes.Add(FlowTestKit.Loop("循环0", new JObject
@@ -88,7 +88,7 @@ namespace Veyora.Tests.Flow
                 ["mode"] = "increment",
                 ["start"] = "5",
                 ["end"] = "1"
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "循环体") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "循环体") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -130,14 +130,14 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Loop_MaxIterationsStopsWithExplicitFailure()
         {
-            var body = DelegateNodeHandler.Sync(NodeType.Camera, request => OperationResult.Ok());
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(body);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Nodes.Add(FlowTestKit.Loop("循环0", new JObject
             {
                 ["mode"] = "infinite",
                 ["maxIterations"] = 3
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "循环体") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "循环体") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -152,7 +152,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Loop_BodyFailureStopsLoopAndPropagatesFailure()
         {
-            var body = DelegateNodeHandler.Sync(NodeType.Camera,
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera,
                 request => OperationResult.Fail(OperationFailureKind.DeviceFault, "BODY_FAIL", "循环体设备故障"));
             FlowNodeHandlerRegistry registry = CreateRegistry(body);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
@@ -161,7 +161,7 @@ namespace Veyora.Tests.Flow
                 ["mode"] = "increment",
                 ["start"] = "1",
                 ["end"] = "5"
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "循环体") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "循环体") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -177,7 +177,7 @@ namespace Veyora.Tests.Flow
         public async Task Loop_BoundsCanComeFromVariablesAndLinks()
         {
             var indices = new List<double>();
-            var body = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var body = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.TryGet<double>("循环0", "Index", out double index);
                 indices.Add(index);
@@ -192,7 +192,7 @@ namespace Veyora.Tests.Flow
                 ["mode"] = "increment",
                 ["start"] = "$from",
                 ["end"] = "to"
-            }, new List<ProjectNode> { FlowTestKit.Step(NodeType.Camera, "循环体") }));
+            }, new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Camera, "循环体") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {

@@ -11,7 +11,7 @@ using Veyora.Core.Overlay;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 测圆节点适配器：发布 CenterX/CenterY/Radius/Circle/IsNoFit/EdgePointCount/Overlays，
@@ -30,7 +30,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.MeasureCircle;
+        public string ToolTypeId => ToolTypeIds.MeasureCircle;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -54,11 +54,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
             MeasureCircleNodeParams parameters = bound.Value;
             HImage image;
-            if (!FlowAdapterHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
+            if (!PlatformFlowHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "节点 " + request.NodeName + " 缺少上游输入图像：" + parameters.ImageLink));
             }
 
@@ -66,7 +66,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.ValidationError,
-                    StationFlowErrorCodes.CircleFitFailed,
+                    PlatformFlowErrorCodes.CircleFitFailed,
                     "节点 " + request.NodeName + " 缺少初始圆或卡尺测量参数。"));
             }
 
@@ -81,7 +81,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.CircleImageSizeMismatch,
+                        PlatformFlowErrorCodes.CircleImageSizeMismatch,
                         "图像尺寸与示教不一致"));
                 }
             }
@@ -95,7 +95,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.CircleFitFailed,
+                    PlatformFlowErrorCodes.CircleFitFailed,
                     "节点 " + request.NodeName + " 的初始搜索圆无效。"));
             }
 
@@ -112,8 +112,8 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 bool isNoFit = measured.Value != null && measured.Value.IsNoFit;
                 string errorCode = isNoFit
-                    ? StationFlowErrorCodes.CircleNoFit
-                    : StationFlowErrorCodes.CircleFitFailed;
+                    ? PlatformFlowErrorCodes.CircleNoFit
+                    : PlatformFlowErrorCodes.CircleFitFailed;
                 OperationFailureKind failureKind = measured.FailureKind == OperationFailureKind.ValidationError
                     ? OperationFailureKind.ValidationError
                     : OperationFailureKind.AlgorithmFailed;
@@ -125,13 +125,13 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
             CircleMeasurementResult value = measured.Value;
             string nodeName = request.NodeName;
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.CenterX, value.CirclePx.CenterColumnPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.CenterY, value.CirclePx.CenterRowPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Radius, value.CirclePx.RadiusPx);
-            request.DataBus.Set<ImageCirclePx>(nodeName, StationFlowPorts.Circle, value.CirclePx);
-            request.DataBus.Set<bool>(nodeName, StationFlowPorts.IsNoFit, value.IsNoFit);
-            request.DataBus.Set<int>(nodeName, StationFlowPorts.EdgePointCount, value.EdgePointCount);
-            request.DataBus.Set<IReadOnlyList<OverlayShapeDescriptor>>(nodeName, StationFlowPorts.Overlays, value.Overlays);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.CenterX, value.CirclePx.CenterColumnPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.CenterY, value.CirclePx.CenterRowPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Radius, value.CirclePx.RadiusPx);
+            request.DataBus.Set<ImageCirclePx>(nodeName, PlatformFlowPorts.Circle, value.CirclePx);
+            request.DataBus.Set<bool>(nodeName, PlatformFlowPorts.IsNoFit, value.IsNoFit);
+            request.DataBus.Set<int>(nodeName, PlatformFlowPorts.EdgePointCount, value.EdgePointCount);
+            request.DataBus.Set<IReadOnlyList<OverlayShapeDescriptor>>(nodeName, PlatformFlowPorts.Overlays, value.Overlays);
             return Task.FromResult(OperationResult.Ok());
         }
     }

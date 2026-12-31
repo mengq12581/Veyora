@@ -348,10 +348,10 @@ namespace Veyora.Flow
                 Stopwatch watch = Stopwatch.StartNew();
                 OperationResult result;
                 IFlowNodeHandler handler;
-                if (!_owner._registry.TryGetHandler(node.Kind, out handler))
+                if (!_owner._registry.TryGetHandler(node.ToolTypeId, out handler))
                 {
                     result = OperationResult.Fail(OperationFailureKind.AlgorithmFailed, "FLOW_HANDLER_MISSING",
-                        "节点 " + node.Name + " 的类型 " + node.Kind + " 未注册处理器。");
+                        "节点 " + node.Name + " 的工具类型 " + (node.ToolTypeId ?? "(空)") + " 未注册处理器（需要加载对应工具扩展包）。");
                 }
                 else
                 {
@@ -386,7 +386,7 @@ namespace Veyora.Flow
 
                 watch.Stop();
                 bool? conditionOutcome = null;
-                if (node.Kind == NodeType.Condition)
+                if (string.Equals(node.ToolTypeId, ToolTypeIds.Condition, StringComparison.Ordinal))
                 {
                     bool matched;
                     if (_bus.TryGet<bool>(node.Name, "Result", out matched))
@@ -429,7 +429,7 @@ namespace Veyora.Flow
                 double elapsedMs,
                 bool? conditionOutcome)
             {
-                _reports.Add(new NodeExecutionReport(node.Name, node.Kind, wasExecuted, isEnabled, result, elapsedMs, conditionOutcome));
+                _reports.Add(new NodeExecutionReport(node.Name, node.ToolTypeId, wasExecuted, isEnabled, result, elapsedMs, conditionOutcome));
             }
         }
     }

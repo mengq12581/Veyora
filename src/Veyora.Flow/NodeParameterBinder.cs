@@ -28,43 +28,41 @@ namespace Veyora.Flow
                 return OperationResult.Fail(OperationFailureKind.ValidationError, "PARAM_NODE_NULL", "待绑定节点不能为空。");
             }
 
-            switch (node.Kind)
+            switch (node.ToolTypeId)
             {
-                case NodeType.Camera:
+                case ToolTypeIds.Camera:
                     return BindCamera(node, overrides);
-                case NodeType.Matching:
+                case ToolTypeIds.Matching:
                     return BindMatching(node, overrides);
-                case NodeType.PositionCorrection:
+                case ToolTypeIds.PositionCorrection:
                     return BindPositionCorrection(node, overrides);
-                case NodeType.MeasureCircle:
+                case ToolTypeIds.MeasureCircle:
                     return BindMeasureCircle(node, overrides);
-                case NodeType.BuildPp:
+                case ToolTypeIds.BuildPp:
                     return BindBuildPp(node, overrides);
-                case NodeType.CreateROI:
+                case ToolTypeIds.CreateROI:
                     return BindCreateRoi(node, overrides);
-                case NodeType.LumaCheck:
+                case ToolTypeIds.LumaCheck:
                     return BindLumaCheck(node, overrides);
-                case NodeType.Condition:
+                case ToolTypeIds.Condition:
                     return BindCondition(node, overrides);
-                case NodeType.Loop:
+                case ToolTypeIds.Loop:
                     return BindLoop(node, overrides);
-                case NodeType.Assign:
+                case ToolTypeIds.Assign:
                     return BindAssign(node, overrides);
-                case NodeType.DataCompute:
+                case ToolTypeIds.DataCompute:
                     return BindDataCompute(node, overrides);
-                case NodeType.Delay:
+                case ToolTypeIds.Delay:
                     return BindDelay(node, overrides);
-                case NodeType.MeasureCalib:
+                case ToolTypeIds.MeasureCalib:
                     return BindMeasureCalib(node, overrides);
-                case NodeType.CalibCoord:
+                case ToolTypeIds.CalibCoord:
                     return BindCalibCoord(node, overrides);
-                case NodeType.AffineTransform:
+                case ToolTypeIds.AffineTransform:
                     return BindAffineTransform(node, overrides);
-                case NodeType.ScrewResult:
-                    return OperationResult.Ok("螺钉判定参数由工站配置提供。");
                 default:
-                    return OperationResult.Fail(OperationFailureKind.ValidationError, "PARAM_UNKNOWN_KIND",
-                        "节点 " + node.Name + " 的类型 " + node.Kind + " 不支持参数绑定。");
+                    return OperationResult.Fail(OperationFailureKind.ValidationError, "PARAM_UNKNOWN_TOOL",
+                        "节点 " + node.Name + " 的工具类型 " + (node.ToolTypeId ?? "(空)") + " 未注册参数绑定器（需要加载对应工具扩展包）。");
             }
         }
 
@@ -158,7 +156,7 @@ namespace Veyora.Flow
         public static OperationResult<CameraNodeParams> BindCamera(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.Camera, out failure))
+            if (!TryValidate(node, ToolTypeIds.Camera, out failure))
             {
                 return ToFailure<CameraNodeParams>(failure);
             }
@@ -189,7 +187,7 @@ namespace Veyora.Flow
         public static OperationResult<MatchingNodeParams> BindMatching(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.Matching, out failure))
+            if (!TryValidate(node, ToolTypeIds.Matching, out failure))
             {
                 return ToFailure<MatchingNodeParams>(failure);
             }
@@ -267,7 +265,7 @@ namespace Veyora.Flow
         public static OperationResult<PositionCorrectionNodeParams> BindPositionCorrection(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.PositionCorrection, out failure))
+            if (!TryValidate(node, ToolTypeIds.PositionCorrection, out failure))
             {
                 return ToFailure<PositionCorrectionNodeParams>(failure);
             }
@@ -311,7 +309,7 @@ namespace Veyora.Flow
         public static OperationResult<MeasureCircleNodeParams> BindMeasureCircle(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.MeasureCircle, out failure))
+            if (!TryValidate(node, ToolTypeIds.MeasureCircle, out failure))
             {
                 return ToFailure<MeasureCircleNodeParams>(failure);
             }
@@ -359,7 +357,7 @@ namespace Veyora.Flow
         public static OperationResult<BuildPpNodeParams> BindBuildPp(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.BuildPp, out failure))
+            if (!TryValidate(node, ToolTypeIds.BuildPp, out failure))
             {
                 return ToFailure<BuildPpNodeParams>(failure);
             }
@@ -385,7 +383,7 @@ namespace Veyora.Flow
         public static OperationResult<CreateRoiNodeParams> BindCreateRoi(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.CreateROI, out failure))
+            if (!TryValidate(node, ToolTypeIds.CreateROI, out failure))
             {
                 return ToFailure<CreateRoiNodeParams>(failure);
             }
@@ -436,7 +434,7 @@ namespace Veyora.Flow
         public static OperationResult<LumaCheckNodeParams> BindLumaCheck(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.LumaCheck, out failure))
+            if (!TryValidate(node, ToolTypeIds.LumaCheck, out failure))
             {
                 return ToFailure<LumaCheckNodeParams>(failure);
             }
@@ -461,7 +459,7 @@ namespace Veyora.Flow
         public static OperationResult<ConditionNodeParams> BindCondition(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.Condition, out failure))
+            if (!TryValidate(node, ToolTypeIds.Condition, out failure))
             {
                 return ToFailure<ConditionNodeParams>(failure);
             }
@@ -536,7 +534,7 @@ namespace Veyora.Flow
         public static OperationResult<LoopNodeParams> BindLoop(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.Loop, out failure))
+            if (!TryValidate(node, ToolTypeIds.Loop, out failure))
             {
                 return ToFailure<LoopNodeParams>(failure);
             }
@@ -574,7 +572,7 @@ namespace Veyora.Flow
         public static OperationResult<AssignNodeParams> BindAssign(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.Assign, out failure))
+            if (!TryValidate(node, ToolTypeIds.Assign, out failure))
             {
                 return ToFailure<AssignNodeParams>(failure);
             }
@@ -611,7 +609,7 @@ namespace Veyora.Flow
         public static OperationResult<DataComputeNodeParams> BindDataCompute(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.DataCompute, out failure))
+            if (!TryValidate(node, ToolTypeIds.DataCompute, out failure))
             {
                 return ToFailure<DataComputeNodeParams>(failure);
             }
@@ -636,7 +634,7 @@ namespace Veyora.Flow
         public static OperationResult<DelayNodeParams> BindDelay(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.Delay, out failure))
+            if (!TryValidate(node, ToolTypeIds.Delay, out failure))
             {
                 return ToFailure<DelayNodeParams>(failure);
             }
@@ -657,7 +655,7 @@ namespace Veyora.Flow
         public static OperationResult<MeasureCalibNodeParams> BindMeasureCalib(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.MeasureCalib, out failure))
+            if (!TryValidate(node, ToolTypeIds.MeasureCalib, out failure))
             {
                 return ToFailure<MeasureCalibNodeParams>(failure);
             }
@@ -682,7 +680,7 @@ namespace Veyora.Flow
         public static OperationResult<CalibCoordNodeParams> BindCalibCoord(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.CalibCoord, out failure))
+            if (!TryValidate(node, ToolTypeIds.CalibCoord, out failure))
             {
                 return ToFailure<CalibCoordNodeParams>(failure);
             }
@@ -726,7 +724,7 @@ namespace Veyora.Flow
         public static OperationResult<AffineTransformNodeParams> BindAffineTransform(ProjectNode node, FlowRunOverrides overrides = null)
         {
             OperationResult failure;
-            if (!TryValidate(node, NodeType.AffineTransform, out failure))
+            if (!TryValidate(node, ToolTypeIds.AffineTransform, out failure))
             {
                 return ToFailure<AffineTransformNodeParams>(failure);
             }
@@ -951,7 +949,7 @@ namespace Veyora.Flow
                 ParameterReader.NestedString(entry, new[] { "Color", "color" }, string.Empty));
         }
 
-        private static bool TryValidate(ProjectNode node, NodeType expectedKind, out OperationResult failure)
+        private static bool TryValidate(ProjectNode node, string expectedToolTypeId, out OperationResult failure)
         {
             failure = null;
             if (node == null)
@@ -960,10 +958,10 @@ namespace Veyora.Flow
                 return false;
             }
 
-            if (node.Kind != expectedKind)
+            if (!string.Equals(node.ToolTypeId, expectedToolTypeId, StringComparison.Ordinal))
             {
                 failure = OperationResult.Fail(OperationFailureKind.ValidationError, "PARAM_KIND_MISMATCH",
-                    "节点 " + node.Name + " 类型为 " + node.Kind + "，无法按 " + expectedKind + " 绑定参数。");
+                    "节点 " + node.Name + " 类型为 " + node.ToolTypeId + "，无法按 " + expectedToolTypeId + " 绑定参数。");
                 return false;
             }
 

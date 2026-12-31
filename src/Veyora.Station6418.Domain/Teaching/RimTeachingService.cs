@@ -10,6 +10,7 @@ using Veyora.Core;
 using Veyora.Core.Geometry;
 using Veyora.Core.Roi;
 using Veyora.Flow;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Halcon;
 using Veyora.Station6418.Domain.FlowAdapters;
 using Veyora.Station6418.Domain.Inspection;
@@ -283,9 +284,9 @@ namespace Veyora.Station6418.Domain.Teaching
             int imageWidthPx,
             int imageHeightPx)
         {
-            bool valid = FlowAdapterHelpers.IsFinite(centerColumnPx)
-                && FlowAdapterHelpers.IsFinite(centerRowPx)
-                && FlowAdapterHelpers.IsFinite(radiusPx)
+            bool valid = PlatformFlowHelpers.IsFinite(centerColumnPx)
+                && PlatformFlowHelpers.IsFinite(centerRowPx)
+                && PlatformFlowHelpers.IsFinite(radiusPx)
                 && imageWidthPx > 0
                 && imageHeightPx > 0
                 && radiusPx > 0.0
@@ -326,7 +327,7 @@ namespace Veyora.Station6418.Domain.Teaching
 
             string resolvedImagePath;
             string imagePathError;
-            if (!FlowAdapterHelpers.TryResolvePath(preImagePath, projectBaseDirectory, out resolvedImagePath, out imagePathError))
+            if (!PlatformFlowHelpers.TryResolvePath(preImagePath, projectBaseDirectory, out resolvedImagePath, out imagePathError))
             {
                 return OperationResult<RimTeachingSession>.Fail(
                     OperationFailureKind.ValidationError,
@@ -374,9 +375,9 @@ namespace Veyora.Station6418.Domain.Teaching
             string correctionName;
             string unusedPort;
             ProjectNode correctionNode;
-            if (!FlowAdapterHelpers.TrySplitLink(rimBound.Value.ImageLink, out correctionName, out unusedPort)
+            if (!PlatformFlowHelpers.TrySplitLink(rimBound.Value.ImageLink, out correctionName, out unusedPort)
                 || !nodeMap.TryGetValue(correctionName, out correctionNode)
-                || correctionNode.Kind != NodeType.PositionCorrection)
+                || correctionNode.ToolTypeId != ToolTypeIds.PositionCorrection)
             {
                 return OperationResult<RimTeachingSession>.Fail(
                     OperationFailureKind.ValidationError,
@@ -396,9 +397,9 @@ namespace Veyora.Station6418.Domain.Teaching
 
             string matchingName;
             ProjectNode matchingNode;
-            if (!FlowAdapterHelpers.TrySplitLink(corrBound.Value.CoordLink, out matchingName, out unusedPort)
+            if (!PlatformFlowHelpers.TrySplitLink(corrBound.Value.CoordLink, out matchingName, out unusedPort)
                 || !nodeMap.TryGetValue(matchingName, out matchingNode)
-                || matchingNode.Kind != NodeType.Matching)
+                || matchingNode.ToolTypeId != ToolTypeIds.Matching)
             {
                 return OperationResult<RimTeachingSession>.Fail(
                     OperationFailureKind.ValidationError,
@@ -436,7 +437,7 @@ namespace Veyora.Station6418.Domain.Teaching
 
             string fullModelPath;
             string modelPathError;
-            if (!FlowAdapterHelpers.TryResolvePath(matchingNode.ModelPath, projectBaseDirectory, out fullModelPath, out modelPathError))
+            if (!PlatformFlowHelpers.TryResolvePath(matchingNode.ModelPath, projectBaseDirectory, out fullModelPath, out modelPathError))
             {
                 return OperationResult<RimTeachingSession>.Fail(
                     OperationFailureKind.ValidationError,

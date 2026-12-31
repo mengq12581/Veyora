@@ -17,8 +17,8 @@ namespace Veyora.Flow
         StopOnFailure = 0,
 
         /// <summary>
-        /// 6418 视觉检测链专用：上游算子 AlgorithmFailed 时清空其端口并记录失败报告，继续运行至末尾统一裁决；
-        /// DeviceFault / UserCanceled 等其他失败仍立即终止。
+        /// 统一裁决模式：上游算子 AlgorithmFailed 时清空其端口并记录失败报告，继续运行至末尾由调用方统一裁决；
+        /// DeviceFault / UserCanceled 等其他失败仍立即终止。6418 与通用编排均可按需选用。
         /// </summary>
         ContinueAlgorithmFailureForJudge = 1
     }
@@ -74,7 +74,7 @@ namespace Veyora.Flow
     {
         internal NodeExecutionReport(
             string nodeName,
-            NodeType kind,
+            string toolTypeId,
             bool wasExecuted,
             bool isEnabled,
             OperationResult result,
@@ -82,7 +82,7 @@ namespace Veyora.Flow
             bool? conditionOutcome)
         {
             NodeName = nodeName ?? string.Empty;
-            Kind = kind;
+            ToolTypeId = toolTypeId ?? string.Empty;
             WasExecuted = wasExecuted;
             IsEnabled = isEnabled;
             Result = result ?? OperationResult.Ok();
@@ -93,8 +93,8 @@ namespace Veyora.Flow
         /// <summary>节点名。</summary>
         public string NodeName { get; }
 
-        /// <summary>节点类型。</summary>
-        public NodeType Kind { get; }
+        /// <summary>稳定工具类型标识。</summary>
+        public string ToolTypeId { get; }
 
         /// <summary>指示该节点本次是否实际执行（禁用、未选分支或被前序失败跳过时为 false）。</summary>
         public bool WasExecuted { get; }
@@ -250,13 +250,13 @@ namespace Veyora.Flow
     }
 
     /// <summary>
-    /// 节点处理器契约：由 <see cref="Veyora.Flow"/> 内置（Condition/Loop/Assign/DataCompute/Delay/BuildPp）
-    /// 或由上层工站装配注册（Camera/Matching/...）。
+    /// 节点处理器契约：按稳定字符串工具类型标识索引，由 <see cref="Veyora.Flow"/> 内置
+    /// （Condition/Loop/Assign/DataCompute/Delay/BuildPp）、平台装配（Camera/Matching/...）或外部扩展模块注册。
     /// </summary>
     public interface IFlowNodeHandler
     {
-        /// <summary>该处理器支持的节点类型。</summary>
-        NodeType SupportedKind { get; }
+        /// <summary>该处理器支持的稳定工具类型标识。</summary>
+        string ToolTypeId { get; }
 
         /// <summary>执行节点逻辑。</summary>
         Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct);
@@ -267,10 +267,10 @@ namespace Veyora.Flow
     /// </summary>
     public interface IFlowNodeHandlerRegistry
     {
-        /// <summary>注册处理器；同一节点类型重复注册将抛出异常。</summary>
+        /// <summary>注册处理器；同一工具类型重复注册将抛出异常。</summary>
         void Register(IFlowNodeHandler handler);
 
-        /// <summary>按节点类型查找处理器。</summary>
-        bool TryGetHandler(NodeType kind, out IFlowNodeHandler handler);
+        /// <summary>按稳定工具类型标识查找处理器。</summary>
+        bool TryGetHandler(string toolTypeId, out IFlowNodeHandler handler);
     }
 }

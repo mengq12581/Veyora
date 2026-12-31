@@ -19,15 +19,15 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task SingleConditionTrue_ExecutesThenOnlyAndSkipsElse()
         {
-            var thenHandler = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
-            var elseHandler = DelegateNodeHandler.Sync(NodeType.PositionCorrection, request => OperationResult.Ok());
+            var thenHandler = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
+            var elseHandler = DelegateNodeHandler.Sync(ToolTypeIds.PositionCorrection, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(2.0), thenHandler, elseHandler);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(FlowTestKit.Condition("条件0",
                 FlowTestKit.LegacyConditionParams("源:Value", "大于", "1"),
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "然后") },
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.PositionCorrection, "否则") }));
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "然后") },
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.PositionCorrection, "否则") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -50,15 +50,15 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task SingleConditionFalse_IsSuccessTrueWithFalseOutcomeAndRunsElse()
         {
-            var thenHandler = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
-            var elseHandler = DelegateNodeHandler.Sync(NodeType.PositionCorrection, request => OperationResult.Ok());
+            var thenHandler = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
+            var elseHandler = DelegateNodeHandler.Sync(ToolTypeIds.PositionCorrection, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(0.0), thenHandler, elseHandler);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(FlowTestKit.Condition("条件0",
                 FlowTestKit.LegacyConditionParams("源:Value", "大于", "1"),
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "然后") },
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.PositionCorrection, "否则") }));
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "然后") },
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.PositionCorrection, "否则") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -193,21 +193,21 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task NestedCondition_OuterFalseSkipsInnerWithWasExecutedFalse()
         {
-            var innerProbe = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
-            var elseProbe = DelegateNodeHandler.Sync(NodeType.PositionCorrection, request => OperationResult.Ok());
+            var innerProbe = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
+            var elseProbe = DelegateNodeHandler.Sync(ToolTypeIds.PositionCorrection, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(5.0, "ABC"), innerProbe, elseProbe);
 
             ConditionBlockNode inner = FlowTestKit.Condition("如果1",
                 FlowTestKit.LegacyConditionParams("源:Text", "等于", "abc"),
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "内层步骤") },
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "内层步骤") },
                 new List<ProjectNode>());
             ConditionBlockNode outer = FlowTestKit.Condition("如果0",
                 FlowTestKit.LegacyConditionParams("源:Value", "大于", "10"),
                 new List<ProjectNode> { inner },
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.PositionCorrection, "外层否则") });
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.PositionCorrection, "外层否则") });
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(outer);
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
@@ -227,21 +227,21 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task NestedCondition_OuterTrueEvaluatesInnerBranch()
         {
-            var innerProbe = DelegateNodeHandler.Sync(NodeType.Matching, request => OperationResult.Ok());
-            var elseProbe = DelegateNodeHandler.Sync(NodeType.PositionCorrection, request => OperationResult.Ok());
+            var innerProbe = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request => OperationResult.Ok());
+            var elseProbe = DelegateNodeHandler.Sync(ToolTypeIds.PositionCorrection, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(20.0, "ABC"), innerProbe, elseProbe);
 
             ConditionBlockNode inner = FlowTestKit.Condition("如果1",
                 FlowTestKit.LegacyConditionParams("源:Text", "等于", "abc"),
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "内层步骤") },
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "内层步骤") },
                 new List<ProjectNode>());
             ConditionBlockNode outer = FlowTestKit.Condition("如果0",
                 FlowTestKit.LegacyConditionParams("源:Value", "大于", "10"),
                 new List<ProjectNode> { inner },
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.PositionCorrection, "外层否则") });
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.PositionCorrection, "外层否则") });
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(outer);
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
@@ -261,18 +261,18 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Condition_BranchFailurePropagatesAndStopsFollowingNodes()
         {
-            var failHandler = DelegateNodeHandler.Sync(NodeType.Matching,
+            var failHandler = DelegateNodeHandler.Sync(ToolTypeIds.Matching,
                 request => OperationResult.Fail(OperationFailureKind.DeviceFault, "BRANCH_BOOM", "分支设备故障"));
-            var tailHandler = DelegateNodeHandler.Sync(NodeType.PositionCorrection, request => OperationResult.Ok());
+            var tailHandler = DelegateNodeHandler.Sync(ToolTypeIds.PositionCorrection, request => OperationResult.Ok());
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(5.0), failHandler, tailHandler);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(FlowTestKit.Condition("条件0",
                 FlowTestKit.LegacyConditionParams("源:Value", "大于", "1"),
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "分支失败节点") },
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "分支失败节点") },
                 new List<ProjectNode>()));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.PositionCorrection, "尾部节点"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.PositionCorrection, "尾部节点"));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -293,7 +293,7 @@ namespace Veyora.Tests.Flow
         public async Task Condition_WritesResultPortForDownstreamNodes()
         {
             bool? observed = null;
-            var probeHandler = DelegateNodeHandler.Sync(NodeType.Matching, request =>
+            var probeHandler = DelegateNodeHandler.Sync(ToolTypeIds.Matching, request =>
             {
                 bool value;
                 if (request.DataBus.TryGet<bool>("条件0", "Result", out value))
@@ -305,11 +305,11 @@ namespace Veyora.Tests.Flow
             });
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(3.0), probeHandler);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(FlowTestKit.Condition("条件0",
                 FlowTestKit.LegacyConditionParams("源:Value", "小于", "1"),
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "然后") },
-                new List<ProjectNode> { FlowTestKit.Step(NodeType.Matching, "否则") }));
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "然后") },
+                new List<ProjectNode> { FlowTestKit.Step(ToolTypeIds.Matching, "否则") }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -373,7 +373,7 @@ namespace Veyora.Tests.Flow
 
         private static DelegateNodeHandler SourceHandler(double value, string text = null, double? secondValue = null)
         {
-            return DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            return DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "Value", value);
                 if (text != null)
@@ -399,7 +399,7 @@ namespace Veyora.Tests.Flow
         {
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(value, text, secondValue));
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(FlowTestKit.Condition("条件0", conditionParameters, new List<ProjectNode>(), new List<ProjectNode>()));
             var options = new FlowExecutionOptions(NodeFailurePolicy.StopOnFailure, overrides);
 
@@ -418,7 +418,7 @@ namespace Veyora.Tests.Flow
                 new List<ProjectNode>(), new List<ProjectNode>());
             FlowNodeHandlerRegistry registry = CreateRegistry(SourceHandler(value));
             var flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
             flow.Nodes.Add(condition);
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {

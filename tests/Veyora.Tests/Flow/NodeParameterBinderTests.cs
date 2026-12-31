@@ -9,6 +9,7 @@ using Newtonsoft.Json.Linq;
 
 using Veyora.Core;
 using Veyora.Flow;
+using Veyora.Station6418.Domain.FlowAdapters;
 
 namespace Veyora.Tests.Flow
 {
@@ -30,12 +31,18 @@ namespace Veyora.Tests.Flow
 
             List<ProjectNode> nodes = FlowTestKit.WalkNodes(flow.Nodes).ToList();
             Assert.AreEqual(19, nodes.Count, projectName);
+            ToolParameterBinderRegistry binders = ToolParameterBinderRegistry.CreateBuiltIn();
+            Station6418ToolPackage.RegisterParameterBinders(binders);
             foreach (ProjectNode node in nodes)
             {
-                OperationResult result = NodeParameterBinder.Bind(node);
+                OperationResult result = binders.Bind(node);
                 Assert.IsTrue(result.IsSuccess,
-                    projectName + " 节点 " + node.Name + "(" + node.Kind + ") 绑定失败: " + result.ErrorCode + " " + result.Message);
+                    projectName + " 节点 " + node.Name + "(" + node.ToolTypeId + ") 绑定失败: " + result.ErrorCode + " " + result.Message);
             }
+
+            ProjectNode screwNode = nodes.First(node => node.ToolTypeId == Station6418ToolIds.ScrewResult);
+            Assert.IsFalse(NodeParameterBinder.Bind(screwNode).IsSuccess, "通用参数绑定器不得内建 6418 判定绑定。");
+            Assert.AreEqual("PARAM_UNKNOWN_TOOL", NodeParameterBinder.Bind(screwNode).ErrorCode);
         }
 
         [TestMethod]
@@ -146,7 +153,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public void Binder_DoesNotMutateNodeParameters()
         {
-            var node = FlowTestKit.Step(NodeType.Condition, "条件0", FlowTestKit.LegacyConditionParams("源:V", "大于", "1"));
+            var node = FlowTestKit.Step(ToolTypeIds.Condition, "条件0", FlowTestKit.LegacyConditionParams("源:V", "大于", "1"));
             JObject snapshot = (JObject)node.Parameters.DeepClone();
             var overrideTable = new Dictionary<string, IReadOnlyDictionary<string, object>>
             {
@@ -163,7 +170,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public void BindCameraAndMatching_AcceptNewStandardCamelCaseKeys()
         {
-            var camera = FlowTestKit.Step(NodeType.Camera, "相机0", new JObject
+            var camera = FlowTestKit.Step(ToolTypeIds.Camera, "相机0", new JObject
             {
                 ["source"] = "相机",
                 ["imagePath"] = "a/b.png",
@@ -183,7 +190,7 @@ namespace Veyora.Tests.Flow
             Assert.AreEqual(1, cameraParams.Screen);
             Assert.IsTrue(cameraParams.ShowText);
 
-            var matching = FlowTestKit.Step(NodeType.Matching, "匹配0", new JObject
+            var matching = FlowTestKit.Step(ToolTypeIds.Matching, "匹配0", new JObject
             {
                 ["image"] = "相机0:Image",
                 ["minScore"] = 0.75,
@@ -226,7 +233,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public void BindCondition_SupportsSingleClauseAndChineseOrEnglishOperators()
         {
-            var single = FlowTestKit.Step(NodeType.Condition, "条件0", new JObject
+            var single = FlowTestKit.Step(ToolTypeIds.Condition, "条件0", new JObject
             {
                 ["left"] = "源:Text",
                 ["operator"] = "contains",
@@ -253,7 +260,7 @@ namespace Veyora.Tests.Flow
                 ["7"] = ConditionComparison.NotContains
             })
             {
-                var node = FlowTestKit.Step(NodeType.Condition, "条件0", new JObject
+                var node = FlowTestKit.Step(ToolTypeIds.Condition, "条件0", new JObject
                 {
                     ["mFuncStr1"] = "源:Value",
                     ["mFuncType1"] = pair.Key,
@@ -268,30 +275,30 @@ namespace Veyora.Tests.Flow
         public void BindLoop_SupportsLegacyChineseModesAndNewKeys()
         {
             LoopNodeParams increment = NodeParameterBinder.BindLoop(
-                FlowTestKit.Step(NodeType.Loop, "循环0", new JObject { ["mForMode"] = "递增", ["mStarStr"] = "1", ["mOverStr"] = "3" })).Value;
+                FlowTestKit.Step(ToolTypeIds.Loop, "循环0", new JObject { ["mForMode"] = "递增", ["mStarStr"] = "1", ["mOverStr"] = "3" })).Value;
             Assert.AreEqual(LoopMode.Increment, increment.Mode);
             Assert.AreEqual("1", increment.StartExpression);
             Assert.AreEqual("3", increment.EndExpression);
             Assert.AreEqual(0, increment.MaxIterations);
 
             LoopNodeParams decrement = NodeParameterBinder.BindLoop(
-                FlowTestKit.Step(NodeType.Loop, "循环0", new JObject { ["mForMode"] = "递减", ["mStarStr"] = "1", ["mOverStr"] = "5" })).Value;
+                FlowTestKit.Step(ToolTypeIds.Loop, "循环0", new JObject { ["mForMode"] = "递减", ["mStarStr"] = "1", ["mOverStr"] = "5" })).Value;
             Assert.AreEqual(LoopMode.Decrement, decrement.Mode);
 
             LoopNodeParams infinite = NodeParameterBinder.BindLoop(
-                FlowTestKit.Step(NodeType.Loop, "循环0", new JObject { ["mode"] = "infinite", ["maxIterations"] = 8 })).Value;
+                FlowTestKit.Step(ToolTypeIds.Loop, "循环0", new JObject { ["mode"] = "infinite", ["maxIterations"] = 8 })).Value;
             Assert.AreEqual(LoopMode.Infinite, infinite.Mode);
             Assert.AreEqual(8, infinite.MaxIterations);
 
             LoopNodeParams numericMode = NodeParameterBinder.BindLoop(
-                FlowTestKit.Step(NodeType.Loop, "循环0", new JObject { ["mForMode"] = 0 })).Value;
+                FlowTestKit.Step(ToolTypeIds.Loop, "循环0", new JObject { ["mForMode"] = 0 })).Value;
             Assert.AreEqual(LoopMode.Increment, numericMode.Mode);
         }
 
         [TestMethod]
         public void BindAssignDelayDataCompute_SupportNewAndLegacyKeys()
         {
-            AssignNodeParams assign = NodeParameterBinder.BindAssign(FlowTestKit.Step(NodeType.Assign, "赋值0", new JObject
+            AssignNodeParams assign = NodeParameterBinder.BindAssign(FlowTestKit.Step(ToolTypeIds.Assign, "赋值0", new JObject
             {
                 ["target"] = "offset",
                 ["value"] = 2.5
@@ -301,7 +308,7 @@ namespace Veyora.Tests.Flow
             Assert.AreEqual(AssignValueKind.Number, assign.LiteralKind);
             Assert.AreEqual(2.5, (double)assign.LiteralValue);
 
-            AssignNodeParams typedAssign = NodeParameterBinder.BindAssign(FlowTestKit.Step(NodeType.Assign, "赋值0", new JObject
+            AssignNodeParams typedAssign = NodeParameterBinder.BindAssign(FlowTestKit.Step(ToolTypeIds.Assign, "赋值0", new JObject
             {
                 ["variable"] = "label",
                 ["value"] = "123",
@@ -311,14 +318,14 @@ namespace Veyora.Tests.Flow
             Assert.AreEqual(AssignValueKind.Text, typedAssign.DeclaredKind);
 
             DelayNodeParams legacyDelay = NodeParameterBinder.BindDelay(
-                FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["mDelayTime"] = 250 })).Value;
+                FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["mDelayTime"] = 250 })).Value;
             Assert.AreEqual(250, legacyDelay.DurationMs);
 
             DelayNodeParams standardDelay = NodeParameterBinder.BindDelay(
-                FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["durationMs"] = 50 })).Value;
+                FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["durationMs"] = 50 })).Value;
             Assert.AreEqual(50, standardDelay.DurationMs);
 
-            DataComputeNodeParams formula = NodeParameterBinder.BindDataCompute(FlowTestKit.Step(NodeType.DataCompute, "计算0", new JObject
+            DataComputeNodeParams formula = NodeParameterBinder.BindDataCompute(FlowTestKit.Step(ToolTypeIds.DataCompute, "计算0", new JObject
             {
                 ["expression"] = "Abs(A) + Sqrt(B)",
                 ["output"] = "结果"
@@ -328,7 +335,7 @@ namespace Veyora.Tests.Flow
             Assert.IsTrue(formula.HasExpression);
             Assert.AreEqual(0, formula.LegacyOperations.Count);
 
-            DataComputeNodeParams legacyOps = NodeParameterBinder.BindDataCompute(FlowTestKit.Step(NodeType.DataCompute, "计算0", new JObject
+            DataComputeNodeParams legacyOps = NodeParameterBinder.BindDataCompute(FlowTestKit.Step(ToolTypeIds.DataCompute, "计算0", new JObject
             {
                 ["mChar_Info"] = new JArray
                 {
@@ -344,7 +351,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public void BindCalibrationAndAffineAndRemainingNodes_BindTypedValues()
         {
-            MeasureCalibNodeParams measureCalib = NodeParameterBinder.BindMeasureCalib(FlowTestKit.Step(NodeType.MeasureCalib, "标定0", new JObject
+            MeasureCalibNodeParams measureCalib = NodeParameterBinder.BindMeasureCalib(FlowTestKit.Step(ToolTypeIds.MeasureCalib, "标定0", new JObject
             {
                 ["mImages"] = "相机0:Image",
                 ["BoardType"] = 2,
@@ -356,7 +363,7 @@ namespace Veyora.Tests.Flow
             Assert.AreEqual(45.5, measureCalib.Threshold, 1e-12);
             Assert.AreEqual(1.5, measureCalib.Distance, 1e-12);
 
-            CalibCoordNodeParams calibCoord = NodeParameterBinder.BindCalibCoord(FlowTestKit.Step(NodeType.CalibCoord, "九点0", new JObject
+            CalibCoordNodeParams calibCoord = NodeParameterBinder.BindCalibCoord(FlowTestKit.Step(ToolTypeIds.CalibCoord, "九点0", new JObject
             {
                 ["mPointType"] = "Nine",
                 ["mInputX"] = "源:X",
@@ -372,7 +379,7 @@ namespace Veyora.Tests.Flow
             Assert.IsFalse(calibCoord.RotateCentre);
             Assert.AreEqual(1.25, calibCoord.BaseAngle, 1e-12);
 
-            AffineTransformNodeParams affine = NodeParameterBinder.BindAffineTransform(FlowTestKit.Step(NodeType.AffineTransform, "仿射0", new JObject
+            AffineTransformNodeParams affine = NodeParameterBinder.BindAffineTransform(FlowTestKit.Step(ToolTypeIds.AffineTransform, "仿射0", new JObject
             {
                 ["source"] = "位置修正0:CorrectedImage",
                 ["matrix"] = new JArray(1.0, 0.0, 2.0, 0.0, 1.0, 3.0),
@@ -387,7 +394,7 @@ namespace Veyora.Tests.Flow
             Assert.AreEqual("源:X", affine.FromX);
             Assert.AreEqual("源:Y", affine.ToX);
 
-            var affineWithoutMatrix = NodeParameterBinder.BindAffineTransform(FlowTestKit.Step(NodeType.AffineTransform, "仿射0", new JObject())).Value;
+            var affineWithoutMatrix = NodeParameterBinder.BindAffineTransform(FlowTestKit.Step(ToolTypeIds.AffineTransform, "仿射0", new JObject())).Value;
             Assert.IsFalse(affineWithoutMatrix.HasMatrix);
             Assert.IsNull(affineWithoutMatrix.Matrix);
         }
@@ -395,7 +402,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public void Binder_OverridesTakePrecedenceAndInvalidValuesReturnValidationError()
         {
-            var node = FlowTestKit.Step(NodeType.Condition, "条件0", FlowTestKit.LegacyConditionParams("源:V", "大于", "1"));
+            var node = FlowTestKit.Step(ToolTypeIds.Condition, "条件0", FlowTestKit.LegacyConditionParams("源:V", "大于", "1"));
             var overrides = new FlowRunOverrides(new Dictionary<string, IReadOnlyDictionary<string, object>>
             {
                 ["条件0"] = new Dictionary<string, object>
@@ -410,28 +417,28 @@ namespace Veyora.Tests.Flow
             Assert.AreEqual("5.5", bound.First.RightExpression);
 
             OperationResult badCamera = NodeParameterBinder.BindCamera(
-                FlowTestKit.Step(NodeType.Camera, "相机0", new JObject { ["index"] = "abc" }));
+                FlowTestKit.Step(ToolTypeIds.Camera, "相机0", new JObject { ["index"] = "abc" }));
             Assert.IsFalse(badCamera.IsSuccess);
             Assert.AreEqual(OperationFailureKind.ValidationError, badCamera.FailureKind);
             Assert.AreEqual("PARAM_BINDING_FAILED", badCamera.ErrorCode);
 
             OperationResult badOperator = NodeParameterBinder.BindCondition(
-                FlowTestKit.Step(NodeType.Condition, "条件0", new JObject { ["mFuncStr1"] = "a:b", ["mFuncType1"] = "???" }));
+                FlowTestKit.Step(ToolTypeIds.Condition, "条件0", new JObject { ["mFuncStr1"] = "a:b", ["mFuncType1"] = "???" }));
             Assert.IsFalse(badOperator.IsSuccess);
             Assert.AreEqual("PARAM_BINDING_FAILED", badOperator.ErrorCode);
 
             OperationResult badLoop = NodeParameterBinder.BindLoop(
-                FlowTestKit.Step(NodeType.Loop, "循环0", new JObject { ["mForMode"] = "螺旋" }));
+                FlowTestKit.Step(ToolTypeIds.Loop, "循环0", new JObject { ["mForMode"] = "螺旋" }));
             Assert.IsFalse(badLoop.IsSuccess);
             Assert.AreEqual(OperationFailureKind.ValidationError, badLoop.FailureKind);
 
             OperationResult badMatrix = NodeParameterBinder.BindAffineTransform(
-                FlowTestKit.Step(NodeType.AffineTransform, "仿射0", new JObject { ["matrix"] = new JArray(1.0, 2.0) }));
+                FlowTestKit.Step(ToolTypeIds.AffineTransform, "仿射0", new JObject { ["matrix"] = new JArray(1.0, 2.0) }));
             Assert.IsFalse(badMatrix.IsSuccess);
             Assert.AreEqual("PARAM_BINDING_FAILED", badMatrix.ErrorCode);
 
             OperationResult badKind = NodeParameterBinder.BindCamera(
-                FlowTestKit.Step(NodeType.Matching, "匹配0"));
+                FlowTestKit.Step(ToolTypeIds.Matching, "匹配0"));
             Assert.IsFalse(badKind.IsSuccess);
             Assert.AreEqual("PARAM_KIND_MISMATCH", badKind.ErrorCode);
 
@@ -443,7 +450,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public void BindGeneric_DispatchesToMatchingStrongTypedBinder()
         {
-            var node = FlowTestKit.Step(NodeType.BuildPp, "点点构建0", new JObject
+            var node = FlowTestKit.Step(ToolTypeIds.BuildPp, "点点构建0", new JObject
             {
                 ["source"] = "位置修正0:Image",
                 ["pointX1"] = "1",

@@ -6,6 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Veyora.Station6418.Domain\Veyora.Station6418.Domain.csproj" />
+    <ProjectReference Include="..\Veyora.Platform\Veyora.Platform.csproj" />
   </ItemGroup>
 </Project>

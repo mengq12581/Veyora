@@ -21,10 +21,10 @@ namespace Veyora.Tests.Flow
         public async Task Assign_NumberIntegerFlagTextTargets()
         {
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值数值", new JObject { ["target"] = "offset", ["value"] = 2.5 }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值整数", new JObject { ["target"] = "retry", ["value"] = 3 }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值布尔", new JObject { ["target"] = "enabled", ["value"] = true }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值文本", new JObject { ["target"] = "label", ["value"] = "hello" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值数值", new JObject { ["target"] = "offset", ["value"] = 2.5 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值整数", new JObject { ["target"] = "retry", ["value"] = 3 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值布尔", new JObject { ["target"] = "enabled", ["value"] = true }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值文本", new JObject { ["target"] = "label", ["value"] = "hello" }));
 
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
@@ -48,7 +48,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Assign_LinkAndVariableReferenceValues()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "Measured", 7.25);
                 request.DataBus.Set<string>("源", "Label", "SILVER");
@@ -60,11 +60,11 @@ namespace Veyora.Tests.Flow
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Variables.Numbers["base"] = 3.5;
             flow.Variables.Text["kind"] = "Silver";
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "链接数值", new JObject { ["target"] = "fromLink", ["value"] = "源:Measured" }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "变量数值", new JObject { ["target"] = "fromVariable", ["value"] = "$base" }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "链接文本", new JObject { ["target"] = "textLink", ["value"] = "源:Label", ["valueType"] = "text" }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "布尔字面量", new JObject { ["target"] = "flag", ["value"] = "true" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "链接数值", new JObject { ["target"] = "fromLink", ["value"] = "源:Measured" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "变量数值", new JObject { ["target"] = "fromVariable", ["value"] = "$base" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "链接文本", new JObject { ["target"] = "textLink", ["value"] = "源:Label", ["valueType"] = "text" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "布尔字面量", new JObject { ["target"] = "flag", ["value"] = "true" }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -84,7 +84,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Assign_LegacyCharInfoOperations()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "A", 6.0);
                 request.DataBus.Set<double>("源", "B", 4.0);
@@ -94,8 +94,8 @@ namespace Veyora.Tests.Flow
             registry.Register(source);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "变量运算0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "变量运算0", new JObject
             {
                 ["target"] = "product",
                 ["mChar_Info"] = new JArray
@@ -147,7 +147,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task DataCompute_ReadsIdentifiersFromBusAndVariablesAndWritesOutputVariable()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "Amp", 12.5);
                 return OperationResult.Ok();
@@ -157,8 +157,8 @@ namespace Veyora.Tests.Flow
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Variables.Numbers["base"] = 2.5;
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.DataCompute, "计算0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.DataCompute, "计算0", new JObject
             {
                 ["expression"] = "源:Amp * base",
                 ["output"] = "finalValue"
@@ -214,7 +214,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task DataCompute_LegacyCharInfoOperations()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "A", 10.0);
                 request.DataBus.Set<double>("源", "B", 5.0);
@@ -224,8 +224,8 @@ namespace Veyora.Tests.Flow
             registry.Register(source);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.DataCompute, "计算0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.DataCompute, "计算0", new JObject
             {
                 ["output"] = "legacyResult",
                 ["mChar_Info"] = new JArray
@@ -250,7 +250,7 @@ namespace Veyora.Tests.Flow
         public async Task Delay_WaitsRequestedDurationAndClampsNegativeToZero()
         {
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["durationMs"] = 60 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["durationMs"] = 60 }));
 
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
@@ -264,7 +264,7 @@ namespace Veyora.Tests.Flow
             }
 
             ProjectFlow<object> negativeFlow = FlowTestKit.NewFlow();
-            negativeFlow.Nodes.Add(FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["mDelayTime"] = -500 }));
+            negativeFlow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["mDelayTime"] = -500 }));
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
                 Stopwatch watch = Stopwatch.StartNew();
@@ -279,7 +279,7 @@ namespace Veyora.Tests.Flow
         public async Task Delay_CancellationReturnsCanceledWithin100Ms()
         {
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Delay, "延时0", new JObject { ["durationMs"] = 5000 }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Delay, "延时0", new JObject { ["durationMs"] = 5000 }));
 
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             using (var cts = new CancellationTokenSource())
@@ -303,7 +303,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task Assign_NumericLinksStayNumbersAndDoNotBecomeFlags()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "One", 1.0);
                 request.DataBus.Set<double>("源", "Flag", 1.0);
@@ -316,11 +316,11 @@ namespace Veyora.Tests.Flow
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Variables.Numbers["existing"] = 0.0;
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "写回已有数值", new JObject { ["target"] = "existing", ["value"] = "源:One" }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "新建数值", new JObject { ["target"] = "freshNumber", ["value"] = "源:Flag" }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "新建布尔", new JObject { ["target"] = "freshFlag", ["value"] = "源:BoolTrue" }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "新建文本", new JObject { ["target"] = "freshText", ["value"] = "源:Text" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "写回已有数值", new JObject { ["target"] = "existing", ["value"] = "源:One" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "新建数值", new JObject { ["target"] = "freshNumber", ["value"] = "源:Flag" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "新建布尔", new JObject { ["target"] = "freshFlag", ["value"] = "源:BoolTrue" }));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "新建文本", new JObject { ["target"] = "freshText", ["value"] = "源:Text" }));
 
             using (var executor = new FlowExecutor(registry, NullVeyoraLogger.Instance))
             {
@@ -356,13 +356,13 @@ namespace Veyora.Tests.Flow
                 ["赋值0"] = new Dictionary<string, object> { ["value"] = next }
             }, null);
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值0", new JObject
             {
                 ["target"] = "fromOverride",
                 ["value"] = "3",
                 ["valueType"] = "number"
             }));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Assign, "赋值1", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Assign, "赋值1", new JObject
             {
                 ["target"] = "directLiteral",
                 ["value"] = next,
@@ -402,7 +402,7 @@ namespace Veyora.Tests.Flow
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
                 ProjectFlow<object> flow = FlowTestKit.NewFlow();
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.DataCompute, "计算0", new JObject { ["expression"] = expression }));
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.DataCompute, "计算0", new JObject { ["expression"] = expression }));
                 OperationResult<FlowRunReport> run = await executor.ExecuteFlowAsync(flow, FlowExecutionOptions.Default, CancellationToken.None);
                 Assert.IsTrue(run.IsSuccess, run.Message);
                 Assert.IsTrue(executor.DataBus.TryGet<double>("计算0", "Result", out double value));
@@ -419,7 +419,7 @@ namespace Veyora.Tests.Flow
                 parameters["expression"] = expression;
             }
 
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.DataCompute, "计算0", parameters));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.DataCompute, "计算0", parameters));
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
                 return await executor.ExecuteFlowAsync(flow, FlowExecutionOptions.Default, CancellationToken.None);

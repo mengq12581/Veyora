@@ -12,7 +12,7 @@ using Veyora.Core.Roi;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 模板匹配节点适配器：只读借用模型缓存与上游图像，发布 Coord/X/Y/Phi/Score/Scale/Overlays。
@@ -37,7 +37,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.Matching;
+        public string ToolTypeId => ToolTypeIds.Matching;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -60,11 +60,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
             MatchingNodeParams parameters = bound.Value;
             HImage image;
-            if (!FlowAdapterHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
+            if (!PlatformFlowHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "节点 " + request.NodeName + " 缺少上游输入图像：" + parameters.ImageLink));
             }
 
@@ -73,7 +73,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.MatchingRoiMissing,
+                    PlatformFlowErrorCodes.MatchingRoiMissing,
                     "节点 " + request.NodeName + " 缺少搜索区域配置。"));
             }
 
@@ -88,19 +88,19 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.ValidationError,
-                    StationFlowErrorCodes.MatchingModelMissing,
+                    PlatformFlowErrorCodes.MatchingModelMissing,
                     "节点 " + request.NodeName + " 未配置模板文件路径。"));
             }
 
-            string baseDir = FlowAdapterHelpers.ResolveBaseDirectory(request.Overrides, _projectBaseDirectory);
-            string fullModelPath = FlowAdapterHelpers.ResolvePath(modelPath, baseDir);
+            string baseDir = PlatformFlowHelpers.ResolveBaseDirectory(request.Overrides, _projectBaseDirectory);
+            string fullModelPath = PlatformFlowHelpers.ResolvePath(modelPath, baseDir);
             MatchingModelKind kind = ResolveModelKind(parameters.ModelType);
             OperationResult<HHandle> borrowedModel = _modelCache.Borrow(fullModelPath, kind);
             if (!borrowedModel.IsSuccess)
             {
                 return Task.FromResult(OperationResult.Fail(
                     borrowedModel.FailureKind,
-                    StationFlowErrorCodes.MatchingModelMissing,
+                    PlatformFlowErrorCodes.MatchingModelMissing,
                     "节点 " + request.NodeName + " 加载模板失败：" + borrowedModel.Message));
             }
 
@@ -142,23 +142,27 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                     : OperationFailureKind.AlgorithmFailed;
                 return Task.FromResult(OperationResult.Fail(
                     failureKind,
-                    StationFlowErrorCodes.MatchingFailed,
+                    PlatformFlowErrorCodes.MatchingFailed,
                     "节点 " + request.NodeName + " 匹配失败：" + matched.Message));
             }
 
             MatchingResult value = matched.Value;
             string nodeName = request.NodeName;
-            request.DataBus.Set<ImagePosePx>(nodeName, StationFlowPorts.Coord, value.MatchedPosePx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.X, value.MatchedPosePx.ColumnPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Y, value.MatchedPosePx.RowPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Phi, value.MatchedPosePx.AngleRad);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Score, value.Score);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Scale, value.Scale);
-            request.DataBus.Set<IReadOnlyList<OverlayShapeDescriptor>>(nodeName, StationFlowPorts.Overlays, value.Overlays);
+            request.DataBus.Set<ImagePosePx>(nodeName, PlatformFlowPorts.Coord, value.MatchedPosePx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.X, value.MatchedPosePx.ColumnPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Y, value.MatchedPosePx.RowPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Phi, value.MatchedPosePx.AngleRad);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Score, value.Score);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Scale, value.Scale);
+            request.DataBus.Set<IReadOnlyList<OverlayShapeDescriptor>>(nodeName, PlatformFlowPorts.Overlays, value.Overlays);
             return Task.FromResult(OperationResult.Ok());
         }
 
-        internal static MatchingRoiParams FindSearchRoi(string nodeName, IReadOnlyList<MatchingRoiParams> rois)
+        /// <summary>
+        /// 按优先顺序选择搜索 ROI：优先 "节点名Search"，其次任意以 Search 结尾的 ROI，最后取首个 ROI；
+        /// 列表为空或 null 时返回 null。
+        /// </summary>
+        public static MatchingRoiParams FindSearchRoi(string nodeName, IReadOnlyList<MatchingRoiParams> rois)
         {
             if (rois == null || rois.Count == 0)
             {
@@ -185,7 +189,8 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             return rois[0];
         }
 
-        internal static MatchingModelKind ResolveModelKind(string modelType)
+        /// <summary>把工程中的模板类型文本映射为算法枚举；空值或未知文本回退形状模板。</summary>
+        public static MatchingModelKind ResolveModelKind(string modelType)
         {
             if (!string.IsNullOrWhiteSpace(modelType))
             {

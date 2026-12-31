@@ -8,6 +8,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Veyora.Wpf.Common\Veyora.Wpf.Common.csproj" />
-    <ProjectReference Include="..\Veyora.Station6418.Domain\Veyora.Station6418.Domain.csproj" />
+    <ProjectReference Include="..\Veyora.Platform\Veyora.Platform.csproj" />
   </ItemGroup>
 </Project>

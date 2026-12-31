@@ -31,7 +31,7 @@ namespace Veyora.Tests.Flow
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
                 ProjectFlow<object> flow = FlowTestKit.NewFlow();
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "点点构建0", parameters));
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "点点构建0", parameters));
                 OperationResult<FlowRunReport> result = await executor.ExecuteFlowAsync(flow, FlowExecutionOptions.Default, CancellationToken.None);
                 Assert.IsTrue(result.IsSuccess, result.Message);
 
@@ -52,14 +52,14 @@ namespace Veyora.Tests.Flow
             using (var executor = new FlowExecutor(FlowNodeHandlerRegistry.CreateBuiltIn(), NullVeyoraLogger.Instance))
             {
                 ProjectFlow<object> flow = FlowTestKit.NewFlow();
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "水平", new JObject
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "水平", new JObject
                 {
                     ["mPointX1"] = "1",
                     ["mPointY1"] = "2",
                     ["mPointX2"] = "5",
                     ["mPointY2"] = "2"
                 }));
-                flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "垂直", new JObject
+                flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "垂直", new JObject
                 {
                     ["pointX1"] = "10",
                     ["pointY1"] = "10",
@@ -92,7 +92,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task BuildPp_ResolvesLinksAndVariables()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "X1", 10.0);
                 request.DataBus.Set<double>("源", "Y1", 20.0);
@@ -104,8 +104,8 @@ namespace Veyora.Tests.Flow
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
             flow.Variables.Numbers["x2"] = 40.0;
             flow.Variables.Numbers["y2"] = 60.0;
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "点点构建0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "点点构建0", new JObject
             {
                 ["source"] = "位置修正0:Image",
                 ["pointX1"] = "源:X1",
@@ -129,7 +129,7 @@ namespace Veyora.Tests.Flow
         public async Task BuildPp_InvalidPointLinkReturnsAlgorithmFailed()
         {
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "点点构建0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "点点构建0", new JObject
             {
                 ["mPointX1"] = "不存在:X",
                 ["mPointY1"] = "1",
@@ -151,7 +151,7 @@ namespace Veyora.Tests.Flow
         [TestMethod]
         public async Task BuildPp_NonFinitePortValueReturnsAlgorithmFailed()
         {
-            var source = DelegateNodeHandler.Sync(NodeType.Camera, request =>
+            var source = DelegateNodeHandler.Sync(ToolTypeIds.Camera, request =>
             {
                 request.DataBus.Set<double>("源", "X1", double.NaN);
                 return OperationResult.Ok();
@@ -160,8 +160,8 @@ namespace Veyora.Tests.Flow
             registry.Register(source);
 
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.Camera, "源"));
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "点点构建0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.Camera, "源"));
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "点点构建0", new JObject
             {
                 ["mPointX1"] = "源:X1",
                 ["mPointY1"] = "1",
@@ -182,7 +182,7 @@ namespace Veyora.Tests.Flow
         public async Task BuildPp_EmptyPointParameterReturnsAlgorithmFailed()
         {
             ProjectFlow<object> flow = FlowTestKit.NewFlow();
-            flow.Nodes.Add(FlowTestKit.Step(NodeType.BuildPp, "点点构建0", new JObject
+            flow.Nodes.Add(FlowTestKit.Step(ToolTypeIds.BuildPp, "点点构建0", new JObject
             {
                 ["mPointX1"] = "1",
                 ["mPointY1"] = "2",

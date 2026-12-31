@@ -9,7 +9,7 @@ using Veyora.Core.Roi;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 创建区域节点适配器：按圆或旋转矩形裁剪目标图像，
@@ -28,7 +28,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.CreateROI;
+        public string ToolTypeId => ToolTypeIds.CreateROI;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -52,11 +52,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
             CreateRoiNodeParams parameters = bound.Value;
             HImage image;
-            if (!FlowAdapterHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
+            if (!PlatformFlowHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "节点 " + request.NodeName + " 缺少上游输入图像：" + parameters.ImageLink));
             }
 
@@ -66,7 +66,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamLinkMissing,
+                    PlatformFlowErrorCodes.UpstreamLinkMissing,
                     "节点 " + request.NodeName + " 无法解析中心坐标链接。"));
             }
 
@@ -77,7 +77,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.CreateRoiFailed,
+                        PlatformFlowErrorCodes.CreateRoiFailed,
                         "节点 " + request.NodeName + " 的圆形 ROI 配置无效。"));
                 }
 
@@ -89,7 +89,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return Task.FromResult(OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.CreateRoiFailed,
+                        PlatformFlowErrorCodes.CreateRoiFailed,
                         "节点 " + request.NodeName + " 的旋转矩形 ROI 配置无效。"));
                 }
 
@@ -105,7 +105,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.ValidationError,
-                    StationFlowErrorCodes.CreateRoiFailed,
+                    PlatformFlowErrorCodes.CreateRoiFailed,
                     "节点 " + request.NodeName + " 不支持的 ROI 类型：" + parameters.RoiType));
             }
 
@@ -114,7 +114,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.CreateRoiFailed,
+                    PlatformFlowErrorCodes.CreateRoiFailed,
                     "节点 " + request.NodeName + " 创建区域失败：" + created.Message));
             }
 
@@ -124,12 +124,12 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 string nodeName = request.NodeName;
                 request.DataBus.Set<HalconObjectGuard<HImage>>(
                     nodeName,
-                    StationFlowPorts.Roi,
+                    PlatformFlowPorts.Roi,
                     value.CroppedImage,
                     takeOwnership: true);
-                request.DataBus.Set<RoiShape>(nodeName, StationFlowPorts.RoiShape, value.EffectiveShape);
-                request.DataBus.Set<int>(nodeName, StationFlowPorts.Width, value.CroppedWidthPx);
-                request.DataBus.Set<int>(nodeName, StationFlowPorts.Height, value.CroppedHeightPx);
+                request.DataBus.Set<RoiShape>(nodeName, PlatformFlowPorts.RoiShape, value.EffectiveShape);
+                request.DataBus.Set<int>(nodeName, PlatformFlowPorts.Width, value.CroppedWidthPx);
+                request.DataBus.Set<int>(nodeName, PlatformFlowPorts.Height, value.CroppedHeightPx);
                 return Task.FromResult(OperationResult.Ok());
             }
             catch (Exception ex)
@@ -151,7 +151,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             centerX = 0.0;
             centerY = 0.0;
 
-            if (FlowAdapterHelpers.IsUnconfiguredLink(parameters.CenterXLink))
+            if (PlatformFlowHelpers.IsUnconfiguredLink(parameters.CenterXLink))
             {
                 centerX = parameters.RoiType == 1 && parameters.Circle != null
                     ? parameters.Circle.CenterX
@@ -162,7 +162,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 return false;
             }
 
-            if (FlowAdapterHelpers.IsUnconfiguredLink(parameters.CenterYLink))
+            if (PlatformFlowHelpers.IsUnconfiguredLink(parameters.CenterYLink))
             {
                 centerY = parameters.RoiType == 1 && parameters.Circle != null
                     ? parameters.Circle.CenterY
@@ -173,7 +173,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 return false;
             }
 
-            return FlowAdapterHelpers.IsFinite(centerX) && FlowAdapterHelpers.IsFinite(centerY);
+            return PlatformFlowHelpers.IsFinite(centerX) && PlatformFlowHelpers.IsFinite(centerY);
         }
     }
 }

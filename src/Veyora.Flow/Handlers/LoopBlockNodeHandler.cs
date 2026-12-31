@@ -17,9 +17,9 @@ namespace Veyora.Flow
         private const int YieldInterval = 1024;
 
         /// <inheritdoc />
-        public NodeType SupportedKind
+        public string ToolTypeId
         {
-            get { return NodeType.Loop; }
+            get { return ToolTypeIds.Loop; }
         }
 
         /// <inheritdoc />

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
 using Veyora.Flow;
@@ -13,15 +15,16 @@ namespace Veyora.Tests
     public class ProjectTests
     {
         [TestMethod]
-        public void RejectsInvalidNodeKindsAndExternalModelPaths()
+        public void RejectsInvalidToolTypeIdsAndExternalModelPaths()
         {
             var flow = new ProjectFlow<StationData> { Name = "invalid" };
             var project = new ProjectDocument<StationData>();
             project.Flows.Add(flow);
-            var node = new ProjectNode { Name = "test", Kind = NodeType.Matching };
+            var node = new ProjectNode { Name = "test", ToolTypeId = ToolTypeIds.Matching };
             flow.Nodes.Add(node);
             string json = ProjectJson.Write(project);
-            Assert.ThrowsException<InvalidDataException>(() => ProjectJson.Read<StationData>(json.Replace("Matching", "condition")));
+            Assert.ThrowsException<InvalidDataException>(() => ProjectJson.Read<StationData>(json.Replace("Matching", "13")));
+            Assert.ThrowsException<InvalidDataException>(() => ProjectJson.Read<StationData>(json.Replace("Matching", "bad tool")));
             foreach (string path in new[] { "models/../test.shm", "C:/test.shm", "//host/model" })
             {
                 node.ModelPath = path;
@@ -39,8 +42,56 @@ namespace Veyora.Tests
             }
             Assert.IsNotNull(root);
             var src = Path.Combine(root.FullName, "src");
-            var projects = Directory.GetFiles(src, "*.csproj", SearchOption.AllDirectories);
-            Assert.AreEqual(9, projects.Length);
+            string[] projects = Directory.GetFiles(src, "*.csproj", SearchOption.AllDirectories);
+
+            // 有效依赖边界：逐工程核对引用白名单，禁止未授权工程、反向依赖与 6418 域外泄。
+            var allowedReferences = new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["Veyora.Core"] = new string[0],
+                ["Veyora.Halcon"] = new[] { "Veyora.Core" },
+                ["Veyora.Flow"] = new[] { "Veyora.Core" },
+                ["Veyora.Devices"] = new[] { "Veyora.Core" },
+                ["Veyora.Platform"] = new[] { "Veyora.Core", "Veyora.Halcon", "Veyora.Flow", "Veyora.Devices" },
+                ["Veyora.Station6418.Domain"] = new[] { "Veyora.Core", "Veyora.Halcon", "Veyora.Flow", "Veyora.Devices", "Veyora.Platform" },
+                ["Veyora.Wpf.Common"] = new[] { "Veyora.Core", "Veyora.Halcon" },
+                ["Veyora.Station6418.Wpf"] = new[] { "Veyora.Wpf.Common", "Veyora.Station6418.Domain" },
+                ["Veyora.Studio.Wpf"] = new[] { "Veyora.Wpf.Common", "Veyora.Platform" },
+                ["Veyora.Mcp"] = new[] { "Veyora.Platform" }
+            };
+
+            var referencesByProject = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (string projectFile in projects)
+            {
+                string projectName = Path.GetFileNameWithoutExtension(projectFile);
+                Assert.IsTrue(allowedReferences.ContainsKey(projectName), "未登记依赖边界的生产工程：" + projectName);
+                XDocument csproj = XDocument.Load(projectFile);
+                List<string> references = csproj.Descendants()
+                    .Where(element => element.Name.LocalName == "ProjectReference")
+                    .Select(element => Path.GetFileNameWithoutExtension((string)element.Attribute("Include")))
+                    .ToList();
+                referencesByProject[projectName] = references;
+
+                foreach (string reference in references)
+                {
+                    CollectionAssert.Contains(allowedReferences[projectName].ToList(), reference,
+                        projectName + " 不得引用未授权工程 " + reference);
+                }
+            }
+
+            CollectionAssert.AreEquivalent(allowedReferences.Keys.ToList(), referencesByProject.Keys.ToList(),
+                "生产工程集合与已登记架构边界不一致。");
+            CollectionAssert.DoesNotContain(referencesByProject["Veyora.Studio.Wpf"], "Veyora.Station6418.Domain");
+            CollectionAssert.DoesNotContain(referencesByProject["Veyora.Mcp"], "Veyora.Station6418.Domain");
+            CollectionAssert.Contains(referencesByProject["Veyora.Studio.Wpf"], "Veyora.Platform");
+            CollectionAssert.Contains(referencesByProject["Veyora.Mcp"], "Veyora.Platform");
+            CollectionAssert.AreEquivalent(new[] { "Veyora.Core", "Veyora.Halcon", "Veyora.Flow", "Veyora.Devices" },
+                referencesByProject["Veyora.Platform"], "Platform 只允许依赖纯 C# 引擎与设备层。");
+
+            string platformProject = File.ReadAllText(Path.Combine(src, "Veyora.Platform", "Veyora.Platform.csproj"));
+            Assert.IsFalse(platformProject.Contains("UseWPF"), "Platform 不得启用 WPF。");
+            Assert.IsFalse(platformProject.Contains("PackageReference"), "Platform 不得引入第三方包。");
+            Assert.IsFalse(platformProject.Contains("Station6418"), "Platform 不得引用 6418 领域。");
+
             foreach (string file in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
             {
                 if (file.Contains(@"\bin\") || file.Contains(@"\obj\") || !(file.EndsWith(".cs") || file.EndsWith(".csproj")))
@@ -52,6 +103,22 @@ namespace Veyora.Tests
                 {
                     Assert.IsFalse(source.Contains(forbidden), file + " " + forbidden);
                 }
+
+                bool inPlatform = file.IndexOf(@"\Veyora.Platform\", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (inPlatform)
+                {
+                    foreach (string forbidden in new[] { "6418", "ScrewResult", "System.Windows", "PresentationFramework", "WindowsBase", "UseWPF" })
+                    {
+                        Assert.IsFalse(source.Contains(forbidden), "Platform 不得出现工站/界面耦合：" + file + " " + forbidden);
+                    }
+                }
+
+                bool inStudioOrMcp = file.IndexOf(@"\Veyora.Studio.Wpf\", StringComparison.OrdinalIgnoreCase) >= 0
+                    || file.IndexOf(@"\Veyora.Mcp\", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (inStudioOrMcp)
+                {
+                    Assert.IsFalse(source.Contains("Veyora.Station6418"), "Studio/Mcp 不得强依赖 6418 领域：" + file);
+                }
             }
         }
 
@@ -61,13 +128,16 @@ namespace Veyora.Tests
             var flow = new ProjectFlow<StationData> { Name = "十算子" };
             var project = new ProjectDocument<StationData>();
             project.Flows.Add(flow);
-            foreach (var kind in new[] { NodeType.Camera, NodeType.Matching, NodeType.PositionCorrection, NodeType.MeasureCircle,
-                NodeType.BuildPp, NodeType.CreateROI, NodeType.LumaCheck, NodeType.ScrewResult, NodeType.MeasureCalib, NodeType.CalibCoord })
+            foreach (string toolTypeId in new[]
+            {
+                ToolTypeIds.Camera, ToolTypeIds.Matching, ToolTypeIds.PositionCorrection, ToolTypeIds.MeasureCircle,
+                ToolTypeIds.BuildPp, ToolTypeIds.CreateROI, ToolTypeIds.LumaCheck, "ScrewResult", ToolTypeIds.MeasureCalib, ToolTypeIds.CalibCoord
+            })
             {
                 flow.Nodes.Add(new ProjectNode
                 {
-                    Name = kind.ToString(),
-                    Kind = kind,
+                    Name = toolTypeId,
+                    ToolTypeId = toolTypeId,
                     CalibrationRef = "A面",
                     Parameters = new JObject { ["source"] = "图像采集0:Image", ["matrix"] = new JArray(1.25, 0, -3.5) }
                 });
@@ -76,7 +146,7 @@ namespace Veyora.Tests
             Assert.AreEqual(10, copy.Nodes.Count);
             for (int i = 0; i < 10; i++)
             {
-                Assert.AreEqual(flow.Nodes[i].Kind, copy.Nodes[i].Kind);
+                Assert.AreEqual(flow.Nodes[i].ToolTypeId, copy.Nodes[i].ToolTypeId);
                 Assert.AreEqual("A面", copy.Nodes[i].CalibrationRef);
                 Assert.IsTrue(JToken.DeepEquals(flow.Nodes[i].Parameters, copy.Nodes[i].Parameters));
             }
@@ -85,7 +155,7 @@ namespace Veyora.Tests
         [TestMethod]
         public void VersionsAreStrict()
         {
-            foreach (string value in new[] { "{}", "{\"schemaVersion\":2}", "{\"schemaVersion\":\"1\"}", "{\"schemaVersion\":1.0}" })
+            foreach (string value in new[] { "{}", "{\"schemaVersion\":3}", "{\"schemaVersion\":\"1\"}", "{\"schemaVersion\":1.0}", "{\"schemaVersion\":2}" })
             {
                 Assert.ThrowsException<InvalidDataException>(() => ProjectJson.Read<StationData>(value));
             }

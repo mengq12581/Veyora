@@ -10,7 +10,7 @@ using Veyora.Core.Roi;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 测量标定节点适配器：调用 <see cref="IMeasureCalibrationService"/> 在自有灰度副本上执行可取消的圆孔阵列标定。
@@ -28,7 +28,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.MeasureCalib;
+        public string ToolTypeId => ToolTypeIds.MeasureCalib;
 
         /// <inheritdoc />
         public async Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -52,11 +52,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
             MeasureCalibNodeParams parameters = bound.Value;
             HImage image;
-            if (!FlowAdapterHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
+            if (!PlatformFlowHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out image))
             {
                 return OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "节点 " + request.NodeName + " 缺少上游标定图像：" + parameters.ImageLink);
             }
 
@@ -83,17 +83,17 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
                 return OperationResult.Fail(
                     result.FailureKind,
-                    StationFlowErrorCodes.MeasureCalibFailed,
+                    PlatformFlowErrorCodes.MeasureCalibFailed,
                     "节点 " + request.NodeName + " 测量标定失败：" + result.Message);
             }
 
             MeasureCalibResult value = result.Value;
             string nodeName = request.NodeName;
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.ScaleX, value.ScaleXMmPerPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.ScaleY, value.ScaleYMmPerPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Rms, value.RmsPx);
-            request.DataBus.Set<int>(nodeName, StationFlowPorts.ValidDotCount, value.ValidDotCount);
-            request.DataBus.Set<IReadOnlyList<BoardPoint>>(nodeName, StationFlowPorts.BoardPoints, value.BoardPoints);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleX, value.ScaleXMmPerPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleY, value.ScaleYMmPerPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Rms, value.RmsPx);
+            request.DataBus.Set<int>(nodeName, PlatformFlowPorts.ValidDotCount, value.ValidDotCount);
+            request.DataBus.Set<IReadOnlyList<BoardPoint>>(nodeName, PlatformFlowPorts.BoardPoints, value.BoardPoints);
             return OperationResult.Ok();
         }
     }

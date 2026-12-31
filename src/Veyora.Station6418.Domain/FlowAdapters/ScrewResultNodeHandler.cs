@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 
 using Veyora.Core;
 using Veyora.Flow;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Halcon;
 using Veyora.Station6418.Domain.Inspection;
 
@@ -30,7 +31,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.ScrewResult;
+        public string ToolTypeId => Station6418ToolIds.ScrewResult;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -125,9 +126,9 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             bus.Set<bool>(nodeName, StationFlowPorts.Pass, result.IsPass);
             bus.Set<double?>(nodeName, StationFlowPorts.HoleDistance, result.HoleDistancePx);
             bus.Set<double?>(nodeName, StationFlowPorts.HeadDistance, result.HeadDistancePx);
-            bus.Set<double?>(nodeName, StationFlowPorts.Mean, result.LumaMean);
-            bus.Set<double?>(nodeName, StationFlowPorts.Max, result.LumaMax);
-            bus.Set<double?>(nodeName, StationFlowPorts.ValidArea, result.LumaValidAreaPx);
+            bus.Set<double?>(nodeName, PlatformFlowPorts.Mean, result.LumaMean);
+            bus.Set<double?>(nodeName, PlatformFlowPorts.Max, result.LumaMax);
+            bus.Set<double?>(nodeName, PlatformFlowPorts.ValidArea, result.LumaValidAreaPx);
             bus.Set<HoleInspectionResult>(nodeName, StationFlowPorts.HoleResult, result);
         }
     }

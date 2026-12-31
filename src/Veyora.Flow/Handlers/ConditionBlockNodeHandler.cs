@@ -17,9 +17,9 @@ namespace Veyora.Flow
         private const string LinkSentinel = "数据链接";
 
         /// <inheritdoc />
-        public NodeType SupportedKind
+        public string ToolTypeId
         {
-            get { return NodeType.Condition; }
+            get { return ToolTypeIds.Condition; }
         }
 
         /// <inheritdoc />

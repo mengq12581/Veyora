@@ -8,7 +8,7 @@ using Veyora.Core;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 亮度检查节点适配器：发布 Mean/Max/Min/ValidArea/Area/GrayRange，严格对齐迁移工程的端口名。
@@ -26,7 +26,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.LumaCheck;
+        public string ToolTypeId => ToolTypeIds.LumaCheck;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -49,27 +49,27 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             }
 
             LumaCheckNodeParams parameters = bound.Value;
-            if (!FlowAdapterHelpers.IsUnconfiguredLink(parameters.ImageLink))
+            if (!PlatformFlowHelpers.IsUnconfiguredLink(parameters.ImageLink))
             {
                 HImage sourceImage;
-                if (!FlowAdapterHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out sourceImage))
+                if (!PlatformFlowHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out sourceImage))
                 {
                     return Task.FromResult(OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.UpstreamImageMissing,
+                        PlatformFlowErrorCodes.UpstreamImageMissing,
                         "节点 " + request.NodeName + " 缺少上游源图像：" + parameters.ImageLink));
                 }
             }
 
-            string targetLink = FlowAdapterHelpers.IsUnconfiguredLink(parameters.RoiLink)
+            string targetLink = PlatformFlowHelpers.IsUnconfiguredLink(parameters.RoiLink)
                 ? parameters.ImageLink
                 : parameters.RoiLink;
             HImage roiImage;
-            if (!FlowAdapterHelpers.TryBorrowImage(request.DataBus, targetLink, out roiImage))
+            if (!PlatformFlowHelpers.TryBorrowImage(request.DataBus, targetLink, out roiImage))
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "节点 " + request.NodeName + " 缺少裁剪区域图像：" + targetLink));
             }
 
@@ -80,18 +80,18 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.LumaCheckFailed,
+                    PlatformFlowErrorCodes.LumaCheckFailed,
                     "节点 " + request.NodeName + " 亮度检查失败：" + checkedResult.Message));
             }
 
             LumaCheckResult value = checkedResult.Value;
             string nodeName = request.NodeName;
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Mean, value.MeanGray);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Max, value.MaxGray);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Min, value.MinGray);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.ValidArea, value.ValidAreaPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Area, value.ValidAreaPx);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.GrayRange, value.GrayRange);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Mean, value.MeanGray);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Max, value.MaxGray);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Min, value.MinGray);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ValidArea, value.ValidAreaPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Area, value.ValidAreaPx);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.GrayRange, value.GrayRange);
             return Task.FromResult(OperationResult.Ok());
         }
     }

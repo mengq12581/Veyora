@@ -15,5 +15,6 @@
     <ProjectReference Include="..\Veyora.Halcon\Veyora.Halcon.csproj" />
     <ProjectReference Include="..\Veyora.Flow\Veyora.Flow.csproj" />
     <ProjectReference Include="..\Veyora.Devices\Veyora.Devices.csproj" />
+    <ProjectReference Include="..\Veyora.Platform\Veyora.Platform.csproj" />
   </ItemGroup>
 </Project>

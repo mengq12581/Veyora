@@ -14,9 +14,9 @@ namespace Veyora.Flow
     public sealed class AssignNodeHandler : IFlowNodeHandler
     {
         /// <inheritdoc />
-        public NodeType SupportedKind
+        public string ToolTypeId
         {
-            get { return NodeType.Assign; }
+            get { return ToolTypeIds.Assign; }
         }
 
         /// <inheritdoc />

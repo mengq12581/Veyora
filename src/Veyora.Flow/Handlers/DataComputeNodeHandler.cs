@@ -13,9 +13,9 @@ namespace Veyora.Flow
     public sealed class DataComputeNodeHandler : IFlowNodeHandler
     {
         /// <inheritdoc />
-        public NodeType SupportedKind
+        public string ToolTypeId
         {
-            get { return NodeType.DataCompute; }
+            get { return ToolTypeIds.DataCompute; }
         }
 
         /// <inheritdoc />

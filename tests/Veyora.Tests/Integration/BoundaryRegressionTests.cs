@@ -13,6 +13,7 @@ using Veyora.Core.Geometry;
 using Veyora.Flow;
 using Veyora.Halcon;
 using Veyora.Station6418.Domain;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Station6418.Domain.FlowAdapters;
 using Veyora.Station6418.Domain.Inspection;
 
@@ -61,13 +62,13 @@ namespace Veyora.Tests.Integration
             // 使用注入测值处理器驱动真实 FlowExecutor + ConditionBlockNodeHandler，覆盖完整条件嵌套与 1-ULP 比较链。
             var registry = FlowNodeHandlerRegistry.CreateBuiltIn();
             var stub = new BoundaryStubHandler();
-            registry.Register(stub.For(NodeType.Camera));
-            registry.Register(stub.For(NodeType.Matching));
-            registry.Register(stub.For(NodeType.PositionCorrection));
-            registry.Register(stub.For(NodeType.MeasureCircle));
-            registry.Register(stub.For(NodeType.CreateROI));
-            registry.Register(stub.For(NodeType.LumaCheck));
-            registry.Register(stub.For(NodeType.ScrewResult));
+            registry.Register(stub.For(ToolTypeIds.Camera));
+            registry.Register(stub.For(ToolTypeIds.Matching));
+            registry.Register(stub.For(ToolTypeIds.PositionCorrection));
+            registry.Register(stub.For(ToolTypeIds.MeasureCircle));
+            registry.Register(stub.For(ToolTypeIds.CreateROI));
+            registry.Register(stub.For(ToolTypeIds.LumaCheck));
+            registry.Register(stub.For(Station6418ToolIds.ScrewResult));
 
             // BuildPp 已在 CreateBuiltIn 中注册；用新注册表替换 BuildPp 以便精确注入 pre/post IEEE 754 边界值。
             var customRegistry = new FlowNodeHandlerRegistry();
@@ -76,14 +77,14 @@ namespace Veyora.Tests.Integration
             customRegistry.Register(new AssignNodeHandler());
             customRegistry.Register(new DataComputeNodeHandler());
             customRegistry.Register(new DelayNodeHandler());
-            customRegistry.Register(stub.For(NodeType.BuildPp));
-            customRegistry.Register(stub.For(NodeType.Camera));
-            customRegistry.Register(stub.For(NodeType.Matching));
-            customRegistry.Register(stub.For(NodeType.PositionCorrection));
-            customRegistry.Register(stub.For(NodeType.MeasureCircle));
-            customRegistry.Register(stub.For(NodeType.CreateROI));
-            customRegistry.Register(stub.For(NodeType.LumaCheck));
-            customRegistry.Register(stub.For(NodeType.ScrewResult));
+            customRegistry.Register(stub.For(ToolTypeIds.BuildPp));
+            customRegistry.Register(stub.For(ToolTypeIds.Camera));
+            customRegistry.Register(stub.For(ToolTypeIds.Matching));
+            customRegistry.Register(stub.For(ToolTypeIds.PositionCorrection));
+            customRegistry.Register(stub.For(ToolTypeIds.MeasureCircle));
+            customRegistry.Register(stub.For(ToolTypeIds.CreateROI));
+            customRegistry.Register(stub.For(ToolTypeIds.LumaCheck));
+            customRegistry.Register(stub.For(Station6418ToolIds.ScrewResult));
 
             int verified = 0;
             using (var executor = new FlowExecutor(customRegistry, null))
@@ -230,14 +231,14 @@ namespace Veyora.Tests.Integration
             registry.Register(new AssignNodeHandler());
             registry.Register(new DataComputeNodeHandler());
             registry.Register(new DelayNodeHandler());
-            registry.Register(stub.For(NodeType.BuildPp));
-            registry.Register(stub.For(NodeType.Camera));
-            registry.Register(stub.For(NodeType.Matching));
-            registry.Register(stub.For(NodeType.PositionCorrection));
-            registry.Register(stub.For(NodeType.MeasureCircle));
-            registry.Register(stub.For(NodeType.CreateROI));
-            registry.Register(stub.For(NodeType.LumaCheck));
-            registry.Register(stub.For(NodeType.ScrewResult));
+            registry.Register(stub.For(ToolTypeIds.BuildPp));
+            registry.Register(stub.For(ToolTypeIds.Camera));
+            registry.Register(stub.For(ToolTypeIds.Matching));
+            registry.Register(stub.For(ToolTypeIds.PositionCorrection));
+            registry.Register(stub.For(ToolTypeIds.MeasureCircle));
+            registry.Register(stub.For(ToolTypeIds.CreateROI));
+            registry.Register(stub.For(ToolTypeIds.LumaCheck));
+            registry.Register(stub.For(Station6418ToolIds.ScrewResult));
 
             // 锁前孔初始搜索半径为 37.0，容差为 2.0：差值严格 < 2.0 判 MISSING，== 2.0 判 INVALID。
             double exactBoundaryRadius = 37.0 + 2.0;
@@ -332,38 +333,38 @@ namespace Veyora.Tests.Integration
                 _area = area;
             }
 
-            public IFlowNodeHandler For(NodeType kind)
+            public IFlowNodeHandler For(string toolTypeId)
             {
-                return new TypedStub(this, kind);
+                return new TypedStub(this, toolTypeId);
             }
 
             private Task<OperationResult> Execute(FlowNodeExecutionRequest request)
             {
                 string name = request.NodeName;
-                switch (request.Node.Kind)
+                switch (request.Node.ToolTypeId)
                 {
-                    case NodeType.Matching:
-                        request.DataBus.Set<ImagePosePx>(name, StationFlowPorts.Coord, new ImagePosePx(156, 164, 0));
+                    case ToolTypeIds.Matching:
+                        request.DataBus.Set<ImagePosePx>(name, PlatformFlowPorts.Coord, new ImagePosePx(156, 164, 0));
                         return Task.FromResult(OperationResult.Ok());
-                    case NodeType.PositionCorrection:
-                        request.DataBus.Set<bool>(name, StationFlowPorts.Result, true);
+                    case ToolTypeIds.PositionCorrection:
+                        request.DataBus.Set<bool>(name, PlatformFlowPorts.Result, true);
                         return Task.FromResult(OperationResult.Ok());
-                    case NodeType.MeasureCircle:
+                    case ToolTypeIds.MeasureCircle:
                         if (FailHeadWithNoFit && string.Equals(name, "圆心测量3", StringComparison.Ordinal))
                         {
                             return Task.FromResult(OperationResult.Fail(
                                 OperationFailureKind.AlgorithmFailed,
-                                StationFlowErrorCodes.CircleNoFit,
+                                PlatformFlowErrorCodes.CircleNoFit,
                                 "模拟钉头无拟合"));
                         }
 
                         var circle = new ImageCirclePx(240, 320, name == "圆心测量1" ? 37.0 : 59.0);
-                        request.DataBus.Set<ImageCirclePx>(name, StationFlowPorts.Circle, circle);
-                        request.DataBus.Set<double>(name, StationFlowPorts.CenterX, circle.CenterColumnPx);
-                        request.DataBus.Set<double>(name, StationFlowPorts.CenterY, circle.CenterRowPx);
-                        request.DataBus.Set<double>(name, StationFlowPorts.Radius, circle.RadiusPx);
+                        request.DataBus.Set<ImageCirclePx>(name, PlatformFlowPorts.Circle, circle);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.CenterX, circle.CenterColumnPx);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.CenterY, circle.CenterRowPx);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.Radius, circle.RadiusPx);
                         return Task.FromResult(OperationResult.Ok());
-                    case NodeType.BuildPp:
+                    case ToolTypeIds.BuildPp:
                         if (FailHeadWithNoFit && string.Equals(name, "点点构建1", StringComparison.Ordinal))
                         {
                             return Task.FromResult(OperationResult.Fail(
@@ -378,20 +379,20 @@ namespace Veyora.Tests.Integration
                         request.DataBus.Set<double>(name, "DeltaX", d);
                         request.DataBus.Set<double>(name, "DeltaY", 0.0);
                         return Task.FromResult(OperationResult.Ok());
-                    case NodeType.LumaCheck:
+                    case ToolTypeIds.LumaCheck:
                         if (FailHeadWithNoFit)
                         {
                             return Task.FromResult(OperationResult.Fail(
                                 OperationFailureKind.AlgorithmFailed,
-                                StationFlowErrorCodes.UpstreamImageMissing,
+                                PlatformFlowErrorCodes.UpstreamImageMissing,
                                 "无 ROI"));
                         }
 
-                        request.DataBus.Set<double>(name, StationFlowPorts.Mean, _mean);
-                        request.DataBus.Set<double>(name, StationFlowPorts.Max, _max);
-                        request.DataBus.Set<double>(name, StationFlowPorts.Min, 0.0);
-                        request.DataBus.Set<double>(name, StationFlowPorts.ValidArea, _area);
-                        request.DataBus.Set<double>(name, StationFlowPorts.Area, _area);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.Mean, _mean);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.Max, _max);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.Min, 0.0);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.ValidArea, _area);
+                        request.DataBus.Set<double>(name, PlatformFlowPorts.Area, _area);
                         return Task.FromResult(OperationResult.Ok());
                     default:
                         return Task.FromResult(OperationResult.Ok());
@@ -402,13 +403,13 @@ namespace Veyora.Tests.Integration
             {
                 private readonly BoundaryStubHandler _owner;
 
-                public TypedStub(BoundaryStubHandler owner, NodeType kind)
+                public TypedStub(BoundaryStubHandler owner, string toolTypeId)
                 {
                     _owner = owner;
-                    SupportedKind = kind;
+                    ToolTypeId = toolTypeId;
                 }
 
-                public NodeType SupportedKind { get; }
+                public string ToolTypeId { get; }
 
                 public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
                 {

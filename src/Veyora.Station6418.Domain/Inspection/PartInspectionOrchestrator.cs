@@ -16,6 +16,7 @@ using Veyora.Core.Geometry;
 using Veyora.Core.Overlay;
 using Veyora.Core.Roi;
 using Veyora.Flow;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Halcon;
 using Veyora.Station6418.Domain.Archive;
 using Veyora.Station6418.Domain.FlowAdapters;
@@ -251,17 +252,17 @@ namespace Veyora.Station6418.Domain.Inspection
     /// </summary>
     public sealed class PartInspectionOrchestrator : IPartInspectionOrchestrator
     {
-        private static readonly HashSet<NodeType> AllowedOfflineKinds = new HashSet<NodeType>
+        private static readonly HashSet<string> AllowedOfflineKinds = new HashSet<string>(StringComparer.Ordinal)
         {
-            NodeType.Camera,
-            NodeType.Matching,
-            NodeType.PositionCorrection,
-            NodeType.MeasureCircle,
-            NodeType.BuildPp,
-            NodeType.CreateROI,
-            NodeType.LumaCheck,
-            NodeType.Condition,
-            NodeType.ScrewResult
+            ToolTypeIds.Camera,
+            ToolTypeIds.Matching,
+            ToolTypeIds.PositionCorrection,
+            ToolTypeIds.MeasureCircle,
+            ToolTypeIds.BuildPp,
+            ToolTypeIds.CreateROI,
+            ToolTypeIds.LumaCheck,
+            ToolTypeIds.Condition,
+            Station6418ToolIds.ScrewResult
         };
 
         private readonly StationFlowDependencies _dependencies;
@@ -340,7 +341,7 @@ namespace Veyora.Station6418.Domain.Inspection
                 : recipe.Manifest;
             string resolvedManifestPath;
             string manifestPathError;
-            if (!FlowAdapterHelpers.TryResolvePath(rawManifestPath, request.ProjectBaseDirectory, out resolvedManifestPath, out manifestPathError))
+            if (!PlatformFlowHelpers.TryResolvePath(rawManifestPath, request.ProjectBaseDirectory, out resolvedManifestPath, out manifestPathError))
             {
                 return OperationResult<PartInspectionResult>.Fail(
                     OperationFailureKind.ValidationError,
@@ -806,7 +807,7 @@ namespace Veyora.Station6418.Domain.Inspection
 
             var ambient = new Dictionary<string, object>(StringComparer.Ordinal)
             {
-                [StationAmbientKeys.ProjectBaseDirectory] = projectBaseDirectory ?? string.Empty,
+                [PlatformAmbientKeys.ProjectBaseDirectory] = projectBaseDirectory ?? string.Empty,
                 [StationAmbientKeys.SkipInlineScrewResult] = true,
                 [StationAmbientKeys.TargetColor] = limits.TargetColor,
                 [StationAmbientKeys.AppliedLimits] = limits
@@ -862,7 +863,7 @@ namespace Veyora.Station6418.Domain.Inspection
             postAnnotated = null;
 
             HImage preCameraImage;
-            if (!FlowAdapterHelpers.TryBorrowImage(bus, layout.PreCameraNodeName + ":" + StationFlowPorts.Image, out preCameraImage))
+            if (!PlatformFlowHelpers.TryBorrowImage(bus, layout.PreCameraNodeName + ":" + PlatformFlowPorts.Image, out preCameraImage))
             {
                 return OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
@@ -886,7 +887,7 @@ namespace Veyora.Station6418.Domain.Inspection
             preRaw = preRawCopy.Value;
 
             HImage preDisplaySource;
-            if (!FlowAdapterHelpers.TryBorrowImage(bus, layout.BoreImageLink, out preDisplaySource))
+            if (!PlatformFlowHelpers.TryBorrowImage(bus, layout.BoreImageLink, out preDisplaySource))
             {
                 preDisplaySource = preCameraImage;
             }
@@ -924,7 +925,7 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             HImage postCameraImage;
-            if (!FlowAdapterHelpers.TryBorrowImage(bus, layout.PostCameraNodeName + ":" + StationFlowPorts.Image, out postCameraImage))
+            if (!PlatformFlowHelpers.TryBorrowImage(bus, layout.PostCameraNodeName + ":" + PlatformFlowPorts.Image, out postCameraImage))
             {
                 return OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
@@ -948,7 +949,7 @@ namespace Veyora.Station6418.Domain.Inspection
             postRaw = postRawCopy.Value;
 
             HImage postDisplaySource;
-            if (!FlowAdapterHelpers.TryBorrowImage(bus, layout.HeadImageLink, out postDisplaySource))
+            if (!PlatformFlowHelpers.TryBorrowImage(bus, layout.HeadImageLink, out postDisplaySource))
             {
                 postDisplaySource = postCameraImage;
             }
@@ -1014,7 +1015,7 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             ProjectNode lastNode = flow.Nodes[flow.Nodes.Count - 1];
-            if (lastNode == null || lastNode.Kind != NodeType.ScrewResult || !lastNode.IsEnabled)
+            if (lastNode == null || lastNode.ToolTypeId != Station6418ToolIds.ScrewResult || !lastNode.IsEnabled)
             {
                 return OperationResult<OfflineChainLayout>.Fail(
                     OperationFailureKind.ValidationError,
@@ -1077,7 +1078,7 @@ namespace Veyora.Station6418.Domain.Inspection
 
             if (string.IsNullOrWhiteSpace(settings.Bore)
                 || !nodeMap.TryGetValue(settings.Bore, out boreNode)
-                || boreNode.Kind != NodeType.MeasureCircle)
+                || boreNode.ToolTypeId != ToolTypeIds.MeasureCircle)
             {
                 return OperationResult<OfflineChainLayout>.Fail(
                     OperationFailureKind.ValidationError,
@@ -1087,7 +1088,7 @@ namespace Veyora.Station6418.Domain.Inspection
 
             if (string.IsNullOrWhiteSpace(settings.Head)
                 || !nodeMap.TryGetValue(settings.Head, out headNode)
-                || headNode.Kind != NodeType.MeasureCircle)
+                || headNode.ToolTypeId != ToolTypeIds.MeasureCircle)
             {
                 return OperationResult<OfflineChainLayout>.Fail(
                     OperationFailureKind.ValidationError,
@@ -1134,12 +1135,12 @@ namespace Veyora.Station6418.Domain.Inspection
             for (int i = 0; i < nodes.Count; i++)
             {
                 ProjectNode node = nodes[i];
-                if (node == null || !node.IsEnabled || !AllowedOfflineKinds.Contains(node.Kind))
+                if (node == null || !node.IsEnabled || !AllowedOfflineKinds.Contains(node.ToolTypeId))
                 {
                     return false;
                 }
 
-                if (node.Kind == NodeType.Camera)
+                if (node.ToolTypeId == ToolTypeIds.Camera)
                 {
                     cameras.Add(node);
                 }

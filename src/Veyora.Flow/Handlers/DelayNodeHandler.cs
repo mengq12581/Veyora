@@ -13,9 +13,9 @@ namespace Veyora.Flow
     public sealed class DelayNodeHandler : IFlowNodeHandler
     {
         /// <inheritdoc />
-        public NodeType SupportedKind
+        public string ToolTypeId
         {
-            get { return NodeType.Delay; }
+            get { return ToolTypeIds.Delay; }
         }
 
         /// <inheritdoc />

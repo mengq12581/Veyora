@@ -29,11 +29,11 @@ namespace Veyora.Tests.Flow
             return new ProjectFlow<object> { Name = name };
         }
 
-        public static ProjectNode Step(NodeType kind, string name, JObject parameters = null, bool isEnabled = true)
+        public static ProjectNode Step(string toolTypeId, string name, JObject parameters = null, bool isEnabled = true)
         {
             return new ProjectNode
             {
-                Kind = kind,
+                ToolTypeId = toolTypeId,
                 Name = name,
                 IsEnabled = isEnabled,
                 Parameters = parameters ?? new JObject()
@@ -166,27 +166,27 @@ namespace Veyora.Tests.Flow
         private readonly Func<FlowNodeExecutionRequest, CancellationToken, Task<OperationResult>> _execute;
         private int _invocations;
 
-        public DelegateNodeHandler(NodeType kind, Func<FlowNodeExecutionRequest, CancellationToken, Task<OperationResult>> execute)
+        public DelegateNodeHandler(string toolTypeId, Func<FlowNodeExecutionRequest, CancellationToken, Task<OperationResult>> execute)
         {
             if (execute == null)
             {
                 throw new ArgumentNullException(nameof(execute));
             }
 
-            SupportedKind = kind;
+            ToolTypeId = toolTypeId;
             _execute = execute;
         }
 
-        public NodeType SupportedKind { get; }
+        public string ToolTypeId { get; }
 
         public int Invocations
         {
             get { return Volatile.Read(ref _invocations); }
         }
 
-        public static DelegateNodeHandler Sync(NodeType kind, Func<FlowNodeExecutionRequest, OperationResult> execute)
+        public static DelegateNodeHandler Sync(string toolTypeId, Func<FlowNodeExecutionRequest, OperationResult> execute)
         {
-            return new DelegateNodeHandler(kind, (request, ct) =>
+            return new DelegateNodeHandler(toolTypeId, (request, ct) =>
             {
                 ct.ThrowIfCancellationRequested();
                 return Task.FromResult(execute(request));

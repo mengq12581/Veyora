@@ -10,7 +10,7 @@ using Veyora.Devices;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 相机节点适配器：将 <see cref="IFrameCameraDevice"/>（离线文件或外置相机）与
@@ -43,7 +43,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.Camera;
+        public string ToolTypeId => ToolTypeIds.Camera;
 
         /// <inheritdoc />
         public async Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -65,7 +65,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             }
 
             CameraNodeParams parameters = bound.Value;
-            string baseDir = FlowAdapterHelpers.ResolveBaseDirectory(request.Overrides, _projectBaseDirectory);
+            string baseDir = PlatformFlowHelpers.ResolveBaseDirectory(request.Overrides, _projectBaseDirectory);
 
             OperationResult<CapturedFrame> captureResult;
             if (IsOfflineSource(parameters.Source))
@@ -79,7 +79,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     return OperationResult.Fail(
                         OperationFailureKind.DeviceFault,
-                        StationFlowErrorCodes.CameraCaptureFailed,
+                        PlatformFlowErrorCodes.CameraCaptureFailed,
                         "节点 " + request.NodeName + " 未找到对应相机设备：" + parameters.CameraNo);
                 }
 
@@ -89,7 +89,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return OperationResult.Fail(
                     OperationFailureKind.DeviceFault,
-                    StationFlowErrorCodes.CameraUnsupportedSource,
+                    PlatformFlowErrorCodes.CameraUnsupportedSource,
                     "节点 " + request.NodeName + " 不支持的图像源：" + parameters.Source);
             }
 
@@ -103,7 +103,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 // 缺图、不可读、超时或相机故障在采图节点一律归为 DeviceFault，触发立即止损。
                 return OperationResult.Fail(
                     OperationFailureKind.DeviceFault,
-                    string.IsNullOrWhiteSpace(captureResult.ErrorCode) ? StationFlowErrorCodes.CameraCaptureFailed : captureResult.ErrorCode,
+                    string.IsNullOrWhiteSpace(captureResult.ErrorCode) ? PlatformFlowErrorCodes.CameraCaptureFailed : captureResult.ErrorCode,
                     captureResult.Message);
             }
 
@@ -118,7 +118,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return OperationResult.Fail(
                     OperationFailureKind.DeviceFault,
-                    StationFlowErrorCodes.CameraImageReadFailed,
+                    PlatformFlowErrorCodes.CameraImageReadFailed,
                     "节点 " + request.NodeName + " 构建 HALCON 图像失败：" + imageResult.Message);
             }
 
@@ -127,11 +127,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 guard.Value.GetImageSize(out int width, out int height);
                 string nodeName = request.NodeName;
-                request.DataBus.Set<HalconObjectGuard<HImage>>(nodeName, StationFlowPorts.Image, guard, takeOwnership: true);
-                request.DataBus.Set<CapturedFrameInfo>(nodeName, StationFlowPorts.FrameInfo, frame.Metadata);
-                request.DataBus.Set<string>(nodeName, StationFlowPorts.SourcePath, frame.SourceFilePath ?? string.Empty);
-                request.DataBus.Set<int>(nodeName, StationFlowPorts.Width, width);
-                request.DataBus.Set<int>(nodeName, StationFlowPorts.Height, height);
+                request.DataBus.Set<HalconObjectGuard<HImage>>(nodeName, PlatformFlowPorts.Image, guard, takeOwnership: true);
+                request.DataBus.Set<CapturedFrameInfo>(nodeName, PlatformFlowPorts.FrameInfo, frame.Metadata);
+                request.DataBus.Set<string>(nodeName, PlatformFlowPorts.SourcePath, frame.SourceFilePath ?? string.Empty);
+                request.DataBus.Set<int>(nodeName, PlatformFlowPorts.Width, width);
+                request.DataBus.Set<int>(nodeName, PlatformFlowPorts.Height, height);
                 return OperationResult.Ok();
             }
             catch (Exception ex)
@@ -151,7 +151,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 || string.Equals(parameters.Source, "Directory", StringComparison.OrdinalIgnoreCase);
 
             string rawPath = isDirectoryMode ? parameters.Directory : parameters.ImagePath;
-            string resolvedPath = FlowAdapterHelpers.ResolvePath(rawPath, baseDir);
+            string resolvedPath = PlatformFlowHelpers.ResolvePath(rawPath, baseDir);
             if (string.IsNullOrWhiteSpace(resolvedPath))
             {
                 return OperationResult<CapturedFrame>.Fail(
@@ -187,7 +187,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return OperationResult<HalconObjectGuard<HImage>>.Fail(
                     OperationFailureKind.DeviceFault,
-                    StationFlowErrorCodes.CameraImageReadFailed,
+                    PlatformFlowErrorCodes.CameraImageReadFailed,
                     "采集帧为空。");
             }
 

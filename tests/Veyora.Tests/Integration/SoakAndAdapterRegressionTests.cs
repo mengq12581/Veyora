@@ -16,6 +16,7 @@ using Veyora.Core.Geometry;
 using Veyora.Flow;
 using Veyora.Halcon;
 using Veyora.Station6418.Domain;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Station6418.Domain.FlowAdapters;
 using Veyora.Station6418.Domain.Inspection;
 using Veyora.Station6418.Domain.Teaching;
@@ -185,13 +186,13 @@ namespace Veyora.Tests.Integration
                 {
                     new ProjectNode
                     {
-                        Kind = NodeType.CalibCoord,
+                        ToolTypeId = ToolTypeIds.CalibCoord,
                         Name = "九点标定0",
                         Parameters = new JObject()
                     },
                     new ProjectNode
                     {
-                        Kind = NodeType.AffineTransform,
+                        ToolTypeId = ToolTypeIds.AffineTransform,
                         Name = "仿射变换0",
                         Parameters = new JObject
                         {
@@ -242,13 +243,13 @@ namespace Veyora.Tests.Integration
 
                 Assert.IsTrue(run.IsSuccess, run.Message);
                 double rms;
-                Assert.IsTrue(executor.DataBus.TryGet<double>("九点标定0", StationFlowPorts.Rms, out rms));
+                Assert.IsTrue(executor.DataBus.TryGet<double>("九点标定0", PlatformFlowPorts.Rms, out rms));
                 Assert.IsTrue(rms < 1e-6);
 
                 double outX;
                 double outY;
-                Assert.IsTrue(executor.DataBus.TryGet<double>("仿射变换0", StationFlowPorts.OutX, out outX));
-                Assert.IsTrue(executor.DataBus.TryGet<double>("仿射变换0", StationFlowPorts.OutY, out outY));
+                Assert.IsTrue(executor.DataBus.TryGet<double>("仿射变换0", PlatformFlowPorts.OutX, out outX));
+                Assert.IsTrue(executor.DataBus.TryGet<double>("仿射变换0", PlatformFlowPorts.OutY, out outY));
                 Assert.IsTrue(Math.Abs(outX - 13.0) < 1e-6);
                 Assert.IsTrue(Math.Abs(outY - 24.0) < 1e-6);
             }
@@ -294,11 +295,12 @@ namespace Veyora.Tests.Integration
             using (var cache = new HalconModelCache())
             {
                 FlowNodeHandlerRegistry registry = StationFlowRegistry.Create(cache);
-                foreach (NodeType kind in Enum.GetValues(typeof(NodeType)))
+                var expected = new List<string>(ToolTypeIds.BuiltInToolIds) { Station6418ToolIds.ScrewResult };
+                foreach (string toolTypeId in expected)
                 {
                     IFlowNodeHandler handler;
-                    Assert.IsTrue(registry.TryGetHandler(kind, out handler), "缺少节点处理器：" + kind);
-                    Assert.AreEqual(kind, handler.SupportedKind);
+                    Assert.IsTrue(registry.TryGetHandler(toolTypeId, out handler), "缺少节点处理器：" + toolTypeId);
+                    Assert.AreEqual(toolTypeId, handler.ToolTypeId);
                 }
             }
         }
@@ -321,7 +323,7 @@ namespace Veyora.Tests.Integration
                 },
                 new Dictionary<string, object>(StringComparer.Ordinal)
                 {
-                    [StationAmbientKeys.ProjectBaseDirectory] = migratedDir,
+                    [PlatformAmbientKeys.ProjectBaseDirectory] = migratedDir,
                     [StationAmbientKeys.FlowDefinition] = flow,
                     [StationAmbientKeys.HoleKey] = "01",
                     [StationAmbientKeys.PreImagePath] = prePath,

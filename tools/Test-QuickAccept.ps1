@@ -23,12 +23,16 @@ Invoke-AcceptanceStep '产线、双件、心跳及界面' {
     $code = $LASTEXITCODE
     $trx = Join-Path $results 'quick.trx'
     if (!(Test-Path $trx)) { throw "没有生成测试报告，退出码 $code" }
-    Copy-Item -LiteralPath $trx -Destination "$evidence\quick.trx" -Force
+    # 每轮保留独立 quick.trx，禁止覆盖首轮或历史轮次证据。
+    $quickRunId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $quickEvidenceDir = Join-Path $evidence ("quick\" + $quickRunId)
+    New-Item -ItemType Directory -Force $quickEvidenceDir | Out-Null
+    Copy-Item -LiteralPath $trx -Destination (Join-Path $quickEvidenceDir 'quick.trx') -Force
     $counts = ([xml](Get-Content -LiteralPath $trx -Raw)).TestRun.ResultSummary.Counters
     if ($code -or [int]$counts.passed -lt 66 -or [int]$counts.total -ne [int]$counts.passed) {
-        throw "产线门禁通过 $($counts.passed) / $($counts.total)，至少应通过 66 项，退出码 $code"
+        throw "产线门禁通过 $($counts.passed) / $($counts.total)，至少应通过 66 项，退出码 $code；TRX：$quickEvidenceDir\quick.trx"
     }
-    Write-Host "产线门禁通过 $($counts.passed) 项"
+    Write-Host "产线门禁通过 $($counts.passed) 项（TRX：$quickEvidenceDir\quick.trx）"
 }
 foreach ($dir in $repo,$evidence) {
     Invoke-AcceptanceStep "明文核验 $dir" { & 'E:\HermesWorkMemory\tools\TsafeWriter.exe' scan $dir }

@@ -145,6 +145,10 @@ namespace Veyora.Tests.Station6418.Verification
             await InspectAsync(true);
             using (var process = Process.GetCurrentProcess())
             {
+                // 每轮使用独立证据目录保留首轮及后续各轮 CSV/TXT，避免复跑覆盖失败现场。
+                string burstRunId = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                string burstEvidenceDir = Path.Combine(Evidence, "burst", burstRunId);
+                Directory.CreateDirectory(burstEvidenceDir);
                 // 第一次完整回放初始化原图解码、WPF 模板、线程池与统计线程。
                 // 同样记录冷启动消耗，随后在相同工作负载下连续测量四轮。
                 var samples = new List<int> { process.HandleCount };
@@ -196,8 +200,8 @@ namespace Veyora.Tests.Station6418.Verification
                     }
                 }
                 process.Refresh();
-                File.WriteAllLines(Evidence + "burst-resources.csv", metrics);
-                File.WriteAllText(Evidence + "burst-handles.txt", string.Join(",", samples));
+                File.WriteAllLines(Path.Combine(burstEvidenceDir, "burst-resources.csv"), metrics);
+                File.WriteAllText(Path.Combine(burstEvidenceDir, "burst-handles.txt"), string.Join(",", samples));
                 Assert.IsTrue(process.HandleCount - handles < 100, string.Join(",", samples));
                 Assert.IsTrue(GetGuiResources(process.Handle, 0) - gdi < 10, "GDI 句柄持续增长");
                 Assert.IsTrue(GetGuiResources(process.Handle, 1) - user < 10, "USER 句柄持续增长");

@@ -7,6 +7,7 @@ using Veyora.Core;
 using Veyora.Core.Contracts;
 using Veyora.Core.Geometry;
 using Veyora.Flow;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Halcon;
 using Veyora.Station6418.Domain.FlowAdapters;
 
@@ -156,9 +157,9 @@ namespace Veyora.Station6418.Domain.Inspection
 
             if (!IsValidDistance(productPre) || !IsValidDistance(productPost)
                 || !IsValidDistance(pre) || !IsValidDistance(post)
-                || !FlowAdapterHelpers.IsFinite(black) || !FlowAdapterHelpers.IsFinite(silver)
-                || !FlowAdapterHelpers.IsFinite(glare) || !FlowAdapterHelpers.IsFinite(tolerance)
-                || !FlowAdapterHelpers.IsFinite(boreSearchRadiusPx)
+                || !PlatformFlowHelpers.IsFinite(black) || !PlatformFlowHelpers.IsFinite(silver)
+                || !PlatformFlowHelpers.IsFinite(glare) || !PlatformFlowHelpers.IsFinite(tolerance)
+                || !PlatformFlowHelpers.IsFinite(boreSearchRadiusPx)
                 || !(black > 0.0 && black < silver && silver < glare && glare <= 255.0)
                 || !(tolerance > 0.0 && tolerance < boreSearchRadiusPx))
             {
@@ -305,8 +306,8 @@ namespace Veyora.Station6418.Domain.Inspection
             ScrewColor targetColor = input.TargetColor ?? (appliedLimits != null ? appliedLimits.TargetColor : cfg.Color);
 
             if (!IsValidDistance(preLimit) || !IsValidDistance(postLimit)
-                || !FlowAdapterHelpers.IsFinite(blackLimit) || !FlowAdapterHelpers.IsFinite(silverLower)
-                || !FlowAdapterHelpers.IsFinite(glareUpper) || !FlowAdapterHelpers.IsFinite(radiusTolerance)
+                || !PlatformFlowHelpers.IsFinite(blackLimit) || !PlatformFlowHelpers.IsFinite(silverLower)
+                || !PlatformFlowHelpers.IsFinite(glareUpper) || !PlatformFlowHelpers.IsFinite(radiusTolerance)
                 || !(blackLimit > 0.0 && blackLimit < silverLower && silverLower < glareUpper && glareUpper <= 255.0)
                 || !(radiusTolerance > 0.0 && radiusTolerance < boreSearchRadiusPx))
             {
@@ -349,7 +350,7 @@ namespace Veyora.Station6418.Domain.Inspection
                 if (headBound.IsSuccess)
                 {
                     string unusedPort;
-                    FlowAdapterHelpers.TrySplitLink(headBound.Value.ImageLink, out headImageProducer, out unusedPort);
+                    PlatformFlowHelpers.TrySplitLink(headBound.Value.ImageLink, out headImageProducer, out unusedPort);
                 }
 
                 bool canRecheckEmptyHole = WasNodeNoFitFailure(input, headNode.Name)
@@ -419,8 +420,8 @@ namespace Veyora.Station6418.Domain.Inspection
 
             double? headDeltaX = TryReadOptionalDouble(input.DataBus, postDistNode, "DeltaX");
             double? headDeltaY = TryReadOptionalDouble(input.DataBus, postDistNode, "DeltaY");
-            double? validArea = TryReadOptionalDouble(input.DataBus, lumaNode, StationFlowPorts.ValidArea)
-                ?? TryReadOptionalDouble(input.DataBus, lumaNode, StationFlowPorts.Area);
+            double? validArea = TryReadOptionalDouble(input.DataBus, lumaNode, PlatformFlowPorts.ValidArea)
+                ?? TryReadOptionalDouble(input.DataBus, lumaNode, PlatformFlowPorts.Area);
 
             bool aligned = string.Equals(beforeStatus, StageCodes.Ok, StringComparison.Ordinal)
                 && headDistance <= postLimit;
@@ -551,11 +552,11 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             HImage postAlignedImage;
-            if (!FlowAdapterHelpers.TryBorrowImage(dataBus, headBound.Value.ImageLink, out postAlignedImage))
+            if (!PlatformFlowHelpers.TryBorrowImage(dataBus, headBound.Value.ImageLink, out postAlignedImage))
             {
                 return OperationResult<CircleMeasurementResult>.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "锁后外圈对齐图不可用，无法复核空孔。");
             }
 
@@ -653,7 +654,7 @@ namespace Veyora.Station6418.Domain.Inspection
         /// </summary>
         public static string TryFindRimNodeName(Dictionary<string, ProjectNode> nodeMap, ProjectNode circleNode)
         {
-            if (nodeMap == null || circleNode == null || circleNode.Kind != NodeType.MeasureCircle)
+            if (nodeMap == null || circleNode == null || circleNode.ToolTypeId != ToolTypeIds.MeasureCircle)
             {
                 return null;
             }
@@ -666,13 +667,13 @@ namespace Veyora.Station6418.Domain.Inspection
 
             string alignNodeName;
             string unusedPort;
-            if (!FlowAdapterHelpers.TrySplitLink(circleBound.Value.ImageLink, out alignNodeName, out unusedPort))
+            if (!PlatformFlowHelpers.TrySplitLink(circleBound.Value.ImageLink, out alignNodeName, out unusedPort))
             {
                 return null;
             }
 
             ProjectNode alignNode;
-            if (!nodeMap.TryGetValue(alignNodeName, out alignNode) || alignNode.Kind != NodeType.PositionCorrection)
+            if (!nodeMap.TryGetValue(alignNodeName, out alignNode) || alignNode.ToolTypeId != ToolTypeIds.PositionCorrection)
             {
                 return null;
             }
@@ -684,13 +685,13 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             string rimNodeName;
-            if (!FlowAdapterHelpers.TrySplitLink(alignBound.Value.PositionXLink, out rimNodeName, out unusedPort))
+            if (!PlatformFlowHelpers.TrySplitLink(alignBound.Value.PositionXLink, out rimNodeName, out unusedPort))
             {
                 return null;
             }
 
             ProjectNode rimNode;
-            if (!nodeMap.TryGetValue(rimNodeName, out rimNode) || rimNode.Kind != NodeType.MeasureCircle)
+            if (!nodeMap.TryGetValue(rimNodeName, out rimNode) || rimNode.ToolTypeId != ToolTypeIds.MeasureCircle)
             {
                 return null;
             }
@@ -730,7 +731,7 @@ namespace Veyora.Station6418.Domain.Inspection
                     continue;
                 }
 
-                if (node.Kind == NodeType.ScrewResult)
+                if (node.ToolTypeId == Station6418ToolIds.ScrewResult)
                 {
                     return true;
                 }
@@ -789,7 +790,7 @@ namespace Veyora.Station6418.Domain.Inspection
                     continue;
                 }
 
-                if (node.Kind == NodeType.ScrewResult)
+                if (node.ToolTypeId == Station6418ToolIds.ScrewResult)
                 {
                     reachedScrewResult = true;
                     return false;
@@ -909,7 +910,7 @@ namespace Veyora.Station6418.Domain.Inspection
             if (clause.RightLiteral.HasValue)
             {
                 value = clause.RightLiteral.Value;
-                return FlowAdapterHelpers.IsFinite(value);
+                return PlatformFlowHelpers.IsFinite(value);
             }
 
             double parsed;
@@ -917,7 +918,7 @@ namespace Veyora.Station6418.Domain.Inspection
                 clause.RightExpression,
                 System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture,
-                out parsed) && FlowAdapterHelpers.IsFinite(parsed))
+                out parsed) && PlatformFlowHelpers.IsFinite(parsed))
             {
                 value = parsed;
                 return true;
@@ -946,13 +947,13 @@ namespace Veyora.Station6418.Domain.Inspection
 
             // 独立执行无 FlowRunReport 时按总线有效输出回退判定。
             ImagePosePx pose;
-            if (input.DataBus.TryGet<ImagePosePx>(nodeName, StationFlowPorts.Coord, out pose))
+            if (input.DataBus.TryGet<ImagePosePx>(nodeName, PlatformFlowPorts.Coord, out pose))
             {
                 return true;
             }
 
             ImageCirclePx circle;
-            if (input.DataBus.TryGet<ImageCirclePx>(nodeName, StationFlowPorts.Circle, out circle))
+            if (input.DataBus.TryGet<ImageCirclePx>(nodeName, PlatformFlowPorts.Circle, out circle))
             {
                 return circle.IsValid;
             }
@@ -964,19 +965,19 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             double mean;
-            if (input.DataBus.TryGet<double>(nodeName, StationFlowPorts.Mean, out mean))
+            if (input.DataBus.TryGet<double>(nodeName, PlatformFlowPorts.Mean, out mean))
             {
                 return true;
             }
 
             bool condResult;
-            if (input.DataBus.TryGet<bool>(nodeName, StationFlowPorts.Result, out condResult))
+            if (input.DataBus.TryGet<bool>(nodeName, PlatformFlowPorts.Result, out condResult))
             {
                 return true;
             }
 
             HalconObjectGuard<HImage> img;
-            return input.DataBus.TryGet<HalconObjectGuard<HImage>>(nodeName, StationFlowPorts.Image, out img)
+            return input.DataBus.TryGet<HalconObjectGuard<HImage>>(nodeName, PlatformFlowPorts.Image, out img)
                 && img != null && img.HasValue;
         }
 
@@ -1006,7 +1007,7 @@ namespace Veyora.Station6418.Domain.Inspection
                 && report.WasExecuted
                 && report.Result != null
                 && !report.Result.IsSuccess
-                && string.Equals(report.Result.ErrorCode, StationFlowErrorCodes.CircleNoFit, StringComparison.Ordinal);
+                && string.Equals(report.Result.ErrorCode, PlatformFlowErrorCodes.CircleNoFit, StringComparison.Ordinal);
         }
 
         private static bool CheckConditionOutcome(SingleHoleEvaluationInput input, string nodeName, bool expected)
@@ -1028,7 +1029,7 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             bool actual;
-            return input.DataBus.TryGet<bool>(nodeName, StationFlowPorts.Result, out actual) && actual == expected;
+            return input.DataBus.TryGet<bool>(nodeName, PlatformFlowPorts.Result, out actual) && actual == expected;
         }
 
         private static ImageCirclePx? TryReadCircleIfGood(SingleHoleEvaluationInput input, string nodeName)
@@ -1039,7 +1040,7 @@ namespace Veyora.Station6418.Domain.Inspection
             }
 
             ImageCirclePx circle;
-            if (input.DataBus.TryGet<ImageCirclePx>(nodeName, StationFlowPorts.Circle, out circle) && circle.IsValid)
+            if (input.DataBus.TryGet<ImageCirclePx>(nodeName, PlatformFlowPorts.Circle, out circle) && circle.IsValid)
             {
                 return circle;
             }
@@ -1056,7 +1057,7 @@ namespace Veyora.Station6418.Domain.Inspection
             value = 0.0;
             producerNodeName = null;
             string portName;
-            if (!FlowAdapterHelpers.TrySplitLink(link, out producerNodeName, out portName))
+            if (!PlatformFlowHelpers.TrySplitLink(link, out producerNodeName, out portName))
             {
                 return false;
             }
@@ -1081,7 +1082,7 @@ namespace Veyora.Station6418.Domain.Inspection
             double value;
             if (!string.IsNullOrEmpty(nodeName)
                 && bus.TryGet<double>(nodeName, portName, out value)
-                && FlowAdapterHelpers.IsFinite(value))
+                && PlatformFlowHelpers.IsFinite(value))
             {
                 return value;
             }

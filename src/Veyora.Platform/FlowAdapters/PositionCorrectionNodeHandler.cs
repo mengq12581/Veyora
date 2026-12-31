@@ -9,7 +9,7 @@ using Veyora.Core.Geometry;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 位置修正节点适配器：支持 Coord 位姿链接与独立 X/Y/Phi 数值链接，
@@ -28,7 +28,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.PositionCorrection;
+        public string ToolTypeId => ToolTypeIds.PositionCorrection;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -55,17 +55,17 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.PositionCorrectionFailed,
+                    PlatformFlowErrorCodes.PositionCorrectionFailed,
                     "节点 " + request.NodeName + " 缺少参考坐标配置。"));
             }
 
-            if (!FlowAdapterHelpers.IsFinite(parameters.ReferenceCoord.X)
-                || !FlowAdapterHelpers.IsFinite(parameters.ReferenceCoord.Y)
-                || !FlowAdapterHelpers.IsFinite(parameters.ReferenceCoord.Phi))
+            if (!PlatformFlowHelpers.IsFinite(parameters.ReferenceCoord.X)
+                || !PlatformFlowHelpers.IsFinite(parameters.ReferenceCoord.Y)
+                || !PlatformFlowHelpers.IsFinite(parameters.ReferenceCoord.Phi))
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.PositionCorrectionFailed,
+                    PlatformFlowErrorCodes.PositionCorrectionFailed,
                     "节点 " + request.NodeName + " 参考坐标包含非有限数。"));
             }
 
@@ -82,11 +82,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             }
 
             HImage sourceImage = null;
-            if (parameters.CorrectImage && !FlowAdapterHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out sourceImage))
+            if (parameters.CorrectImage && !PlatformFlowHelpers.TryBorrowImage(request.DataBus, parameters.ImageLink, out sourceImage))
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamImageMissing,
+                    PlatformFlowErrorCodes.UpstreamImageMissing,
                     "节点 " + request.NodeName + " 缺少上游输入图像：" + parameters.ImageLink));
             }
 
@@ -106,7 +106,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                     : OperationFailureKind.AlgorithmFailed;
                 return Task.FromResult(OperationResult.Fail(
                     failureKind,
-                    StationFlowErrorCodes.PositionCorrectionFailed,
+                    PlatformFlowErrorCodes.PositionCorrectionFailed,
                     "节点 " + request.NodeName + " 位置修正失败：" + corrected.Message));
             }
 
@@ -118,21 +118,21 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     request.DataBus.Set<HalconObjectGuard<HImage>>(
                         nodeName,
-                        StationFlowPorts.Image,
+                        PlatformFlowPorts.Image,
                         value.CorrectedImage,
                         takeOwnership: true);
                 }
 
-                request.DataBus.Set<ImagePosePx>(nodeName, StationFlowPorts.Coord, value.CurrentPosePx);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.X, value.CurrentPosePx.ColumnPx);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.Y, value.CurrentPosePx.RowPx);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.Phi, value.CurrentPosePx.AngleRad);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.OffsetX, value.OffsetXPx);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.OffsetY, value.OffsetYPx);
-                request.DataBus.Set<double>(nodeName, StationFlowPorts.OffsetPhi, value.OffsetPhiDeg);
-                request.DataBus.Set<AffineMatrix2D>(nodeName, StationFlowPorts.HomMat2D, value.ForwardMat);
-                request.DataBus.Set<AffineMatrix2D>(nodeName, StationFlowPorts.CorrectionMat2D, value.CorrectionMat);
-                request.DataBus.Set<bool>(nodeName, StationFlowPorts.Result, true);
+                request.DataBus.Set<ImagePosePx>(nodeName, PlatformFlowPorts.Coord, value.CurrentPosePx);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.X, value.CurrentPosePx.ColumnPx);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Y, value.CurrentPosePx.RowPx);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Phi, value.CurrentPosePx.AngleRad);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.OffsetX, value.OffsetXPx);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.OffsetY, value.OffsetYPx);
+                request.DataBus.Set<double>(nodeName, PlatformFlowPorts.OffsetPhi, value.OffsetPhiDeg);
+                request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.HomMat2D, value.ForwardMat);
+                request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.CorrectionMat2D, value.CorrectionMat);
+                request.DataBus.Set<bool>(nodeName, PlatformFlowPorts.Result, true);
                 return Task.FromResult(OperationResult.Ok());
             }
             catch (Exception ex)
@@ -158,11 +158,11 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 string coordNode;
                 string coordPort;
-                if (!FlowAdapterHelpers.TrySplitLink(parameters.CoordLink, out coordNode, out coordPort))
+                if (!PlatformFlowHelpers.TrySplitLink(parameters.CoordLink, out coordNode, out coordPort))
                 {
                     failure = OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.UpstreamLinkMissing,
+                        PlatformFlowErrorCodes.UpstreamLinkMissing,
                         "节点 " + request.NodeName + " 的坐标链接无效：" + parameters.CoordLink);
                     return false;
                 }
@@ -172,7 +172,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
                 {
                     failure = OperationResult.Fail(
                         OperationFailureKind.AlgorithmFailed,
-                        StationFlowErrorCodes.UpstreamLinkMissing,
+                        PlatformFlowErrorCodes.UpstreamLinkMissing,
                         "节点 " + request.NodeName + " 未找到上游位姿：" + parameters.CoordLink);
                     return false;
                 }
@@ -190,7 +190,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 failure = OperationResult.Fail(
                     OperationFailureKind.AlgorithmFailed,
-                    StationFlowErrorCodes.UpstreamLinkMissing,
+                    PlatformFlowErrorCodes.UpstreamLinkMissing,
                     "节点 " + request.NodeName + " 的独立坐标输入无效。");
                 return false;
             }

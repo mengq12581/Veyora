@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Veyora.Platform</RootNamespace>
+    <AssemblyName>Veyora.Platform</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="visiondotnet">
+      <HintPath>..\..\lib\halcon18\Visiondotnet.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <ProjectReference Include="..\Veyora.Core\Veyora.Core.csproj" />
+    <ProjectReference Include="..\Veyora.Halcon\Veyora.Halcon.csproj" />
+    <ProjectReference Include="..\Veyora.Flow\Veyora.Flow.csproj" />
+    <ProjectReference Include="..\Veyora.Devices\Veyora.Devices.csproj" />
+  </ItemGroup>
+</Project>

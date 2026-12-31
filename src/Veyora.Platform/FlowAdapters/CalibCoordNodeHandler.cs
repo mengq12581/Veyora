@@ -8,7 +8,7 @@ using Veyora.Core.Geometry;
 using Veyora.Flow;
 using Veyora.Halcon;
 
-namespace Veyora.Station6418.Domain.FlowAdapters
+namespace Veyora.Platform.FlowAdapters
 {
     /// <summary>
     /// 九点标定节点适配器：调用 <see cref="INinePointCalibrationService"/> 拟合像素到机械坐标仿射映射。
@@ -26,7 +26,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
         }
 
         /// <inheritdoc />
-        public NodeType SupportedKind => NodeType.CalibCoord;
+        public string ToolTypeId => ToolTypeIds.CalibCoord;
 
         /// <inheritdoc />
         public Task<OperationResult> ExecuteAsync(FlowNodeExecutionRequest request, CancellationToken ct)
@@ -53,7 +53,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     OperationFailureKind.ValidationError,
-                    StationFlowErrorCodes.CalibCoordFailed,
+                    PlatformFlowErrorCodes.CalibCoordFailed,
                     "节点 " + request.NodeName + " 缺少九点标定对应点集合。"));
             }
 
@@ -62,21 +62,21 @@ namespace Veyora.Station6418.Domain.FlowAdapters
             {
                 return Task.FromResult(OperationResult.Fail(
                     result.FailureKind,
-                    StationFlowErrorCodes.CalibCoordFailed,
+                    PlatformFlowErrorCodes.CalibCoordFailed,
                     "节点 " + request.NodeName + " 九点标定失败：" + result.Message));
             }
 
             NinePointCalibResult value = result.Value;
             string nodeName = request.NodeName;
-            request.DataBus.Set<AffineMatrix2D>(nodeName, StationFlowPorts.PixelToRobotMat, value.PixelToRobotMat);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.Rms, value.Rms);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.ScaleX, value.ScaleX);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.ScaleY, value.ScaleY);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.RotationDeg, value.RotationDeg);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.TiltDeg, value.TiltDeg);
-            request.DataBus.Set<AffineMatrix2D?>(nodeName, StationFlowPorts.RotationMat, value.RotationMat);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.RotationCenterX, value.RotationCenterX);
-            request.DataBus.Set<double>(nodeName, StationFlowPorts.RotationCenterY, value.RotationCenterY);
+            request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.PixelToRobotMat, value.PixelToRobotMat);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Rms, value.Rms);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleX, value.ScaleX);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleY, value.ScaleY);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.RotationDeg, value.RotationDeg);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.TiltDeg, value.TiltDeg);
+            request.DataBus.Set<AffineMatrix2D?>(nodeName, PlatformFlowPorts.RotationMat, value.RotationMat);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.RotationCenterX, value.RotationCenterX);
+            request.DataBus.Set<double>(nodeName, PlatformFlowPorts.RotationCenterY, value.RotationCenterY);
             return Task.FromResult(OperationResult.Ok());
         }
 

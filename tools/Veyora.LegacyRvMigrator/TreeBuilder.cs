@@ -49,12 +49,13 @@ namespace Veyora.LegacyRvMigrator
                     node = new LoopBlockNode();
                     break;
                 default:
-                    if (!Enum.TryParse(kind, out NodeType type) || type.ToString() != kind ||
-                        !Enum.IsDefined(typeof(NodeType), type) || type == NodeType.Condition || type == NodeType.Loop)
+                    if (!ToolTypeIds.IsLegacySchemaV1Kind(kind)
+                        || string.Equals(kind, ToolTypeIds.Condition, StringComparison.Ordinal)
+                        || string.Equals(kind, ToolTypeIds.Loop, StringComparison.Ordinal))
                     {
                         throw new InvalidDataException($"未知模块 {kind} {name}");
                     }
-                    node = new ProjectNode { Kind = type };
+                    node = new ProjectNode { ToolTypeId = kind };
                     break;
             }
             node.Name = name;
