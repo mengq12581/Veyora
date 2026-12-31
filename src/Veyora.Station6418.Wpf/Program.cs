@@ -11,7 +11,7 @@ namespace Veyora.Station6418.Wpf
             if (args.Length > 0 && string.Equals(args[0], "--inspect", StringComparison.Ordinal))
                 return IsolatedInspectionWorker.Run(args);
 
-            var app = new App();
+            var app = new App(args);
             app.InitializeComponent();
             return app.Run();
         }

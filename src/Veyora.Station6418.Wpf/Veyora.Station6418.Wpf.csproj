@@ -4,6 +4,7 @@
     <RootNamespace>Veyora.Station6418.Wpf</RootNamespace>
     <AssemblyName>Veyora.Station6418.Wpf</AssemblyName>
     <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <StartupObject>Veyora.Station6418.Wpf.Program</StartupObject>
   </PropertyGroup>

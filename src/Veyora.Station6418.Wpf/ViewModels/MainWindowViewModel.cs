@@ -1,35 +1,53 @@
-using Veyora.Station6418.Domain;
-using Veyora.Wpf.Common.ViewModels;
+using System;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Veyora.Station6418.Domain.Archive;
+using Veyora.Station6418.Domain.Statistics;
+using Veyora.Station6418.Wpf.Services;
+using Veyora.Station6418.Wpf.ViewModels.History;
+using Veyora.Station6418.Wpf.ViewModels.LiveRun;
+using Veyora.Station6418.Wpf.ViewModels.Statistics;
+using Veyora.Wpf.Common.Themes;
 
 namespace Veyora.Station6418.Wpf.ViewModels
 {
-    /// <summary>
-    /// 6418 产线操作端主窗口视图模型骨架。
-    /// </summary>
-    public sealed class MainWindowViewModel : ViewModelBase
+    /// <summary>主壳视图模型：持有三页视图模型、页面切换与浅/深主题切换。</summary>
+    public sealed class MainWindowViewModel : ObservableObject
     {
-        private InspectionVerdict _lastVerdict = InspectionVerdict.Unknown;
+        private readonly string _root;
+        private readonly ThemeManager _theme;
+        private readonly IStatisticsExportDialogAdapter _export;
+        private int _page;
 
-        /// <summary>
-        /// 初始化产线操作端主窗口视图模型。
-        /// </summary>
-        public MainWindowViewModel()
+        public MainWindowViewModel(StationSessionController session, string root, ThemeManager theme, IStatisticsExportDialogAdapter export = null)
         {
-            StatusMessage = "Phase 0 骨架就绪（未连接实机设备）";
+            _root = root;
+            _theme = theme;
+            _export = export ?? new SystemStatisticsExportDialogAdapter();
+            Live = new LiveRunViewModel(session, root);
+            History = CreateHistory();
+            Statistics = CreateStatistics();
+            ThemeCommand = new RelayCommand(() =>
+            {
+                _theme.ToggleTheme();
+                OnPropertyChanged(nameof(ThemeLabel));
+            });
         }
 
-        /// <summary>
-        /// 窗口标题。
-        /// </summary>
-        public string WindowTitle => "Veyora 2.0 — 6418 产线操作端";
+        public LiveRunViewModel Live { get; }
+        public HistoryViewModel History { get; }
+        public StatisticsViewModel Statistics { get; }
+        public IRelayCommand ThemeCommand { get; }
+        public string ThemeLabel => _theme.CurrentTheme == VeyoraThemeMode.Light ? "切换深色" : "切换浅色";
 
-        /// <summary>
-        /// 最近一次检测结论。
-        /// </summary>
-        public InspectionVerdict LastVerdict
+        public int Page
         {
-            get => _lastVerdict;
-            set => SetProperty(ref _lastVerdict, value);
+            get => _page;
+            set => SetProperty(ref _page, value);
         }
+
+        public HistoryViewModel CreateHistory() => new HistoryViewModel(new TraceArchiveService(_root), new SystemHistoryShellAdapter(), archiveRoot: _root);
+
+        public StatisticsViewModel CreateStatistics() => new StatisticsViewModel(new ProductionStatisticsService(_root), _export);
     }
 }

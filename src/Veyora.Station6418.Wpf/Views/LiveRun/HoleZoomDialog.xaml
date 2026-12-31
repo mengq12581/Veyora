@@ -1,0 +1,7 @@
+<Window x:Class="Veyora.Station6418.Wpf.Views.LiveRun.HoleZoomDialog"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:v="clr-namespace:Veyora.Wpf.Common.Canvas;assembly=Veyora.Wpf.Common"
+ Title="单孔复查" WindowStartupLocation="CenterOwner" WindowState="Maximized">
+ <v:VisionCanvasControl x:Name="Canvas" ShowOverlayToolbar="True"/>
+</Window>
