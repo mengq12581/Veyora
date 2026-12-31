@@ -96,6 +96,7 @@ namespace Veyora.Wpf.Common.Canvas
         /// </summary>
         internal VisionCanvasControl(int throttleIntervalMs, Func<long> clockMs)
         {
+            HalconRuntime.EnsureInitialized();
             _throttleGate = new FrameThrottleGate(throttleIntervalMs, clockMs);
             _roiController = new RoiOverlayController();
             _brushMaskController = new BrushMaskController();

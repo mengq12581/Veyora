@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Veyora.Core;
+using Veyora.Halcon;
 using Veyora.Station6418.Domain;
 using Veyora.Station6418.Domain.Archive;
 using System.Linq;
@@ -19,12 +20,13 @@ namespace Veyora.Station6418.Wpf.Services
         private readonly IStationDialogService _dialogs;
 
         public StationSessionController(IInspectionSource source, string traceRoot,
-            IStationDialogService dialogs = null, DiskMonitorService disk = null)
+            IStationDialogService dialogs = null, DiskMonitorService disk = null, IHalconImageService images = null)
         {
             _source = source;
             _traceRoot = traceRoot;
             _dialogs = dialogs;
             Disk = disk ?? new DiskMonitorService(new TraceArchiveService(traceRoot).CheckDiskCapacity);
+            Images = new ArchiveImageLoader(images);
         }
 
         public DiskMonitorService Disk { get; }
@@ -44,7 +46,7 @@ namespace Veyora.Station6418.Wpf.Services
         private long _generation;
         private volatile bool _disposed;
 
-        public ArchiveImageLoader Images { get; } = new ArchiveImageLoader();
+        public ArchiveImageLoader Images { get; }
         public long Generation => Interlocked.Read(ref _generation);
         public bool CanStart => !_disposed && _gate.CurrentCount == 1 && CurrentRecipe != null && !Disk.IsDiskFull;
         public event Action StateChanged;
@@ -253,14 +255,23 @@ namespace Veyora.Station6418.Wpf.Services
 
         public void RequestStop()
         {
+            bool changed = false;
             lock (_sync)
             {
-                if (_active == null || State == StationSessionState.Stopping)
+                if (_active == null)
                     return;
-                State = StationSessionState.Stopping;
+                if (State != StationSessionState.Stopping)
+                {
+                    State = StationSessionState.Stopping;
+                    changed = true;
+                }
+
+                // 重复停止也再次触发取消，避免门闸切换窗口内漏掉停止信号。
                 _active.Cancel();
             }
-            StateChanged?.Invoke();
+
+            if (changed)
+                StateChanged?.Invoke();
         }
 
         public void Dispose()

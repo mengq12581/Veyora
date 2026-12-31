@@ -1,9 +1,9 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Veyora.Core;
@@ -21,6 +21,13 @@ namespace Veyora.Station6418.Wpf.Runtime
 
     public sealed class IsolatedWorkerClient : IIsolatedWorkerClient
     {
+        private const int KillWaitMs = 1500;
+        private const int TaskKillWaitMs = 1500;
+        private const int PostKillCheckWaitMs = 800;
+        private const int PipeDrainTimeoutMs = 1500;
+
+        private static readonly ConcurrentDictionary<int, Process> ActiveWorkers = new ConcurrentDictionary<int, Process>();
+
         private readonly string _executable;
         private readonly string _arguments;
         private readonly int _timeout;
@@ -33,6 +40,18 @@ namespace Veyora.Station6418.Wpf.Runtime
             _arguments = arguments;
             _timeout = inactivityTimeoutMs;
             _grace = cancelGraceTimeoutMs;
+        }
+
+        /// <summary>
+        /// 强制终止本进程当前仍存活的全部检测子进程（含 taskkill 兜底），用于测试超时清理与退出收尾；
+        /// 所有等待均有界，绝不无限阻塞。
+        /// </summary>
+        public static void TerminateActiveWorkers()
+        {
+            foreach (var pair in ActiveWorkers)
+            {
+                Terminate(pair.Value);
+            }
         }
 
         public Task<OperationResult<StationCatalogSnapshot>> LoadCatalogAsync(string projectPath, CancellationToken ct)
@@ -50,6 +69,7 @@ namespace Veyora.Station6418.Wpf.Runtime
                 using (var child = new Process())
                 {
                     bool started = false;
+                    int childId = 0;
                     try
                     {
                         ct.ThrowIfCancellationRequested();
@@ -61,6 +81,8 @@ namespace Veyora.Station6418.Wpf.Runtime
                             StandardErrorEncoding = Encoding.UTF8
                         };
                         started = child.Start();
+                        childId = child.Id;
+                        ActiveWorkers[childId] = child;
                         return await MonitorAsync<T>(child, command, progress, ct).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
@@ -73,8 +95,13 @@ namespace Veyora.Station6418.Wpf.Runtime
                     }
                     finally
                     {
-                        if (started && !child.HasExited)
+                        if (started && !SafeHasExited(child))
                             Terminate(child);
+                        if (childId != 0)
+                        {
+                            Process removed;
+                            ActiveWorkers.TryRemove(childId, out removed);
+                        }
                     }
                 }
             });
@@ -124,14 +151,23 @@ namespace Veyora.Station6418.Wpf.Runtime
             });
             long? stopping = null;
             bool timeout = false;
-            while (!child.HasExited)
+            while (!SafeHasExited(child))
             {
                 if (ct.IsCancellationRequested && !stopping.HasValue)
                 {
                     stopping = clock.ElapsedMilliseconds;
                     // 关闭管道向子进程传递 EOF。原生算子卡死时仍由独立计时器兜底。
                     if (send.Status == TaskStatus.RanToCompletion)
-                        child.StandardInput.Close();
+                    {
+                        try
+                        {
+                            child.StandardInput.Close();
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException)
+                        {
+                            Trace.TraceWarning("关闭检测子进程输入管道失败：" + ex.Message);
+                        }
+                    }
                 }
                 timeout = !stopping.HasValue && clock.ElapsedMilliseconds - Interlocked.Read(ref last) >= _timeout;
                 if (timeout || clock.ElapsedMilliseconds - stopping >= _grace || output.IsFaulted)
@@ -142,16 +178,14 @@ namespace Veyora.Station6418.Wpf.Runtime
                 await Task.Delay(20).ConfigureAwait(false);
             }
 
-            try
-            {
-                await send.ConfigureAwait(false);
-            }
-            catch (IOException ex)
-            {
-                Trace.TraceWarning(ex.Message);
-            }
-            var reply = await output.ConfigureAwait(false);
-            string hint = await diagnostics.ConfigureAwait(false);
+            // 强杀兜底之后对管道读取做有界等待，避免子进程/管道异常时父进程永久挂起。
+            await WaitBounded(send, PipeDrainTimeoutMs).ConfigureAwait(false);
+            JObject reply = await WaitBoundedResult(output, PipeDrainTimeoutMs).ConfigureAwait(false);
+            string hint = await WaitBoundedResult(diagnostics, PipeDrainTimeoutMs).ConfigureAwait(false) ?? string.Empty;
+            if (!SafeHasExited(child))
+                return OperationResult<T>.Fail(OperationFailureKind.DeviceFault, "WORKER_KILL_FAILED",
+                    "检测子进程未能在限定时间内终止，已放弃等待。");
+            int exitCode = SafeExitCode(child);
             if (ct.IsCancellationRequested)
                 return OperationResult<T>.Canceled("已停止检测");
             if (timeout)
@@ -159,26 +193,133 @@ namespace Veyora.Station6418.Wpf.Runtime
             if ((string)reply?["Kind"] == "error")
                 return OperationResult<T>.Fail(reply["FailureKind"].ToObject<OperationFailureKind>(),
                     (string)reply["ErrorCode"], (string)reply["Message"]);
-            if (child.ExitCode != 0 || reply == null)
-                return Crash<T>("代码 " + child.ExitCode + " " + hint);
+            if (exitCode != 0 || reply == null)
+                return Crash<T>("代码 " + exitCode + " " + hint);
             return OperationResult<T>.Ok(reply.ToObject<T>());
         }
 
         private static OperationResult<T> Crash<T>(string hint)
             => OperationResult<T>.Fail(OperationFailureKind.DeviceFault, "WORKER_CRASHED", "检测子进程异常退出：" + hint);
 
-        private static void Terminate(Process child)
+        /// <summary>
+        /// 有界强制终止子进程：先 TerminateProcess（Process.Kill），未退出时再以 taskkill /F /T 兜底；
+        /// 全过程带超时且不向外抛出异常，返回是否确认已退出。
+        /// </summary>
+        private static bool Terminate(Process child)
         {
+            if (SafeHasExited(child))
+                return true;
+
             try
             {
                 child.Kill();
             }
-            catch (InvalidOperationException) when (child.HasExited)
+            catch (InvalidOperationException)
             {
-                return;
+                return true;
             }
-            if (!child.WaitForExit(1500))
-                throw new TimeoutException("无法确认检测进程已退出");
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("终止检测子进程失败，尝试 taskkill 兜底：" + ex.Message);
+            }
+
+            if (WaitForExitQuietly(child, KillWaitMs))
+                return true;
+
+            try
+            {
+                int id = child.Id;
+                using (var killer = new Process())
+                {
+                    killer.StartInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"), "/F /T /PID " + id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    {
+                        UseShellExecute = false, CreateNoWindow = true,
+                        RedirectStandardOutput = true, RedirectStandardError = true
+                    };
+                    if (killer.Start())
+                    {
+                        killer.WaitForExit(TaskKillWaitMs);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("taskkill 强制终止检测子进程失败：" + ex.Message);
+            }
+
+            return WaitForExitQuietly(child, PostKillCheckWaitMs);
+        }
+
+        private static bool WaitForExitQuietly(Process child, int timeoutMs)
+        {
+            try
+            {
+                return child.WaitForExit(timeoutMs);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("等待检测子进程退出异常：" + ex.Message);
+                return SafeHasExited(child);
+            }
+        }
+
+        private static bool SafeHasExited(Process child)
+        {
+            try
+            {
+                return child.HasExited;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("读取检测子进程退出状态异常：" + ex.Message);
+                return true;
+            }
+        }
+
+        private static int SafeExitCode(Process child)
+        {
+            try
+            {
+                return child.HasExited ? child.ExitCode : -1;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("读取检测子进程退出码异常：" + ex.Message);
+                return -1;
+            }
+        }
+
+        private static async Task<bool> WaitBounded(Task task, int timeoutMs)
+        {
+            Task completed = await Task.WhenAny(task, Task.Delay(timeoutMs)).ConfigureAwait(false);
+            if (!ReferenceEquals(completed, task))
+            {
+                // 超时放弃等待后仍观察可能由管道释放引发的异常，避免 UnobservedTaskException。
+                _ = task.ContinueWith(
+                    t =>
+                    {
+                        if (t.IsFaulted && t.Exception != null)
+                            Trace.TraceWarning("已放弃等待的管道任务异常：" + t.Exception.GetBaseException().Message);
+                    },
+                    TaskContinuationOptions.OnlyOnFaulted);
+                return false;
+            }
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("等待子进程管道任务结束异常：" + ex.Message);
+            }
+            return true;
+        }
+
+        private static async Task<T> WaitBoundedResult<T>(Task<T> task, int timeoutMs)
+        {
+            if (!await WaitBounded(task, timeoutMs).ConfigureAwait(false))
+                return default(T);
+            return task.Status == TaskStatus.RanToCompletion ? task.Result : default(T);
         }
 
         private static async Task<string> DrainAsync(StreamReader reader)

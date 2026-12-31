@@ -25,8 +25,8 @@ Invoke-AcceptanceStep '产线、双件、心跳及界面' {
     if (!(Test-Path $trx)) { throw "没有生成测试报告，退出码 $code" }
     Copy-Item -LiteralPath $trx -Destination "$evidence\quick.trx" -Force
     $counts = ([xml](Get-Content -LiteralPath $trx -Raw)).TestRun.ResultSummary.Counters
-    if ($code -or [int]$counts.passed -lt 61 -or [int]$counts.total -ne [int]$counts.passed) {
-        throw "产线门禁通过 $($counts.passed) / $($counts.total)，至少应通过 61 项，退出码 $code"
+    if ($code -or [int]$counts.passed -lt 66 -or [int]$counts.total -ne [int]$counts.passed) {
+        throw "产线门禁通过 $($counts.passed) / $($counts.total)，至少应通过 66 项，退出码 $code"
     }
     Write-Host "产线门禁通过 $($counts.passed) 项"
 }

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Linq;
+using Veyora.Station6418.Wpf.Runtime;
 using Veyora.Station6418.Wpf.ViewModels;
 using Veyora.Station6418.Wpf.Views.History;
 using Veyora.Station6418.Wpf.Views.Statistics;
@@ -50,6 +51,8 @@ namespace Veyora.Station6418.Wpf
     {
         // 超过协作退出和强杀的正常回收窗口后提示等待，绝不提前放开操作或销毁宿主。
         private static readonly TimeSpan CloseNoticeDelay = TimeSpan.FromSeconds(5);
+        // 关窗硬上限：即使子进程或图像解码仍未退出也强制释放并关窗，保证任何状态下关窗都有界完成。
+        private static readonly TimeSpan CloseHardTimeout = TimeSpan.FromSeconds(8);
         private bool _closing;
         private bool _released;
         private readonly MainWindowViewModel _model;
@@ -106,8 +109,32 @@ namespace Veyora.Station6418.Wpf
                 // 3A 的取消协议负责协作退出和超时强杀。未收到实退信号前不得释放任何视图。
                 Task drain = _model.Live.StopAndDrainAsync();
                 if (await Task.WhenAny(drain, Task.Delay(CloseNoticeDelay)) != drain)
+                {
                     Title = "停止耗时较长，正在等待子进程退出并回收图像…";
-                await drain;
+                    if (await Task.WhenAny(drain, Task.Delay(CloseHardTimeout)) != drain)
+                    {
+                        try
+                        {
+                            IsolatedWorkerClient.TerminateActiveWorkers();
+                        }
+                        catch (Exception terminateError)
+                        {
+                            System.Diagnostics.Trace.TraceWarning("关窗硬超时回收检测子进程失败：" + terminateError.Message);
+                        }
+
+                        _model.Live.RecordFailure("停止并等待退出超时", new TimeoutException("停止等待超过 " + (CloseNoticeDelay + CloseHardTimeout).TotalSeconds + " 秒，已强制关闭窗口"));
+                        Title = "停止等待超时，已强制关闭并回收资源";
+                        ObserveDrain(drain);
+                    }
+                    else
+                    {
+                        await drain;
+                    }
+                }
+                else
+                {
+                    await drain;
+                }
             }
             catch (Exception ex)
             {
@@ -124,6 +151,17 @@ namespace Veyora.Station6418.Wpf
             Release(_model.Live.Dispose);
             _released = true;
             Close();
+        }
+
+        private static void ObserveDrain(Task drain)
+        {
+            if (drain == null || drain.IsCompleted)
+                return;
+            drain.ContinueWith(task =>
+            {
+                if (task.IsFaulted && task.Exception != null)
+                    System.Diagnostics.Trace.TraceWarning("后台停止排空任务异常：" + task.Exception.GetBaseException());
+            }, TaskContinuationOptions.OnlyOnFaulted);
         }
 
         private void Release(Action dispose)

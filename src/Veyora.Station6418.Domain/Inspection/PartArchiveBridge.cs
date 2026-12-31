@@ -188,6 +188,7 @@ namespace Veyora.Station6418.Domain.Inspection
 
             try
             {
+                HalconRuntime.EnsureInitialized();
                 int channels = image.CountChannels();
                 if (channels == 1)
                 {

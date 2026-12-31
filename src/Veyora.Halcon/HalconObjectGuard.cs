@@ -125,6 +125,7 @@ namespace Veyora.Halcon
             HImage image = null;
             try
             {
+                HalconRuntime.EnsureInitialized();
                 image = new HImage("byte", widthPx, heightPx);
                 HalconObjectGuard<HImage> guard = new HalconObjectGuard<HImage>(image);
                 image = null;

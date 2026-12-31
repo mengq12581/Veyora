@@ -19,6 +19,7 @@ namespace Veyora.Station6418.Domain.Archive
 
         private const int SqliteOk = 0;
         private const int SqliteBusy = 5;
+        private const int SqliteLocked = 6;
         private const int SqliteInterrupt = 9;
         private const int SqliteRow = 100;
         private const int SqliteDone = 101;
@@ -229,9 +230,9 @@ namespace Veyora.Station6418.Domain.Archive
         private IOException CreateError(int code)
         {
             string detail = ReadError(handle);
-            if (code == SqliteBusy)
+            if (code == SqliteBusy || code == SqliteLocked)
             {
-                return new IOException("历史索引忙等待超时 " + code + " " + detail);
+                return new SqliteBusyException("历史索引忙等待超时 " + code + " " + detail);
             }
 
             return new IOException("历史索引执行失败 " + code + " " + detail);
@@ -258,6 +259,11 @@ namespace Veyora.Station6418.Domain.Archive
             if (rc == SqliteInterrupt)
             {
                 throw new OperationCanceledException("SQLite 操作已中断。");
+            }
+
+            if (rc == SqliteBusy || rc == SqliteLocked)
+            {
+                throw new SqliteBusyException("历史索引忙等待超时 " + rc + " " + ReadError(owner.handle));
             }
 
             throw new IOException(context + " " + rc + " " + ReadError(owner.handle));

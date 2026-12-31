@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 
@@ -7,10 +8,16 @@ namespace Veyora.Station6418.Domain.Archive
 {
     /// <summary>
     /// SQLite 追溯索引存取：每次操作独立短连接，表结构与查询口径与旧版 history.db 完全兼容。
+    /// 多实例并发写同一归档根时对 SQLITE_BUSY/SQLITE_LOCKED 执行有界退避重试，失败时给出明确可恢复错误。
     /// </summary>
     internal static class TraceSqliteIndex
     {
         private const string DatabaseFileName = "history.db";
+        private const int InsertAttempts = 3;
+        private const int QueryAttempts = 2;
+        private const int BaseBackoffMs = 120;
+        private const int MaxBackoffMs = 500;
+        private const int MaxJitterMs = 60;
 
         private const string CreateRunsSql =
             "CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,stamp TEXT,product TEXT,serial TEXT,carrier TEXT,verdict TEXT,failed TEXT,folder TEXT)";
@@ -34,6 +41,16 @@ namespace Veyora.Station6418.Domain.Archive
 
         /// <summary>插入一轮索引（调用方须保证 result.json 已先成功落盘）。</summary>
         internal static void Insert(string traceRoot, TraceRunSummary summary, CancellationToken ct)
+        {
+            ExecuteWithBusyRetry(
+                "写入归档索引",
+                InsertAttempts,
+                summary != null ? summary.Id : null,
+                ct,
+                () => InsertOnce(traceRoot, summary, ct));
+        }
+
+        private static void InsertOnce(string traceRoot, TraceRunSummary summary, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             Directory.CreateDirectory(traceRoot);
@@ -70,13 +87,40 @@ namespace Veyora.Station6418.Domain.Archive
             int limit,
             CancellationToken ct)
         {
-            var rows = new List<TraceRunSummary>();
             string dbPath = DatabasePath(traceRoot);
             if (!File.Exists(dbPath))
             {
-                return rows;
+                return new List<TraceRunSummary>();
             }
 
+            return ExecuteWithBusyRetry(
+                "查询归档索引",
+                QueryAttempts,
+                keyword,
+                ct,
+                () => QueryOnce(
+                    traceRoot,
+                    fromLocal,
+                    untilLocalExclusive,
+                    keyword,
+                    verdictFilter,
+                    offset,
+                    limit,
+                    ct));
+        }
+
+        private static List<TraceRunSummary> QueryOnce(
+            string traceRoot,
+            DateTime fromLocal,
+            DateTime untilLocalExclusive,
+            string keyword,
+            string verdictFilter,
+            int offset,
+            int limit,
+            CancellationToken ct)
+        {
+            var rows = new List<TraceRunSummary>();
+            string dbPath = DatabasePath(traceRoot);
             ct.ThrowIfCancellationRequested();
             using (SafeSqliteHandle db = SafeSqliteHandle.Open(dbPath))
             using (db.RegisterInterrupt(ct))
@@ -108,6 +152,59 @@ namespace Veyora.Station6418.Domain.Archive
             }
 
             return rows;
+        }
+
+        private static void ExecuteWithBusyRetry(string context, int maxAttempts, string key, CancellationToken ct, Action action)
+        {
+            ExecuteWithBusyRetry<object>(
+                context,
+                maxAttempts,
+                key,
+                ct,
+                () =>
+                {
+                    action();
+                    return null;
+                });
+        }
+
+        private static T ExecuteWithBusyRetry<T>(string context, int maxAttempts, string key, CancellationToken ct, Func<T> action)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    return action();
+                }
+                catch (SqliteBusyException ex)
+                {
+                    if (ct.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException("SQLite 操作已取消。", ct);
+                    }
+
+                    if (attempt >= maxAttempts)
+                    {
+                        // 重试预算耗尽后按既有契约抛出 IOException，保持 "写入归档索引: IOException: 历史索引忙等待超时 …" 口径。
+                        throw new IOException(ex.Message);
+                    }
+
+                    int delayMs = ComputeBackoffMs(attempt, key);
+                    Trace.TraceWarning(context + " 遇到 SQLite 忙锁，第 " + attempt + " 次重试前退避 " + delayMs + " ms：" + ex.Message);
+                    if (ct.WaitHandle.WaitOne(delayMs))
+                    {
+                        throw new OperationCanceledException("SQLite 操作已取消。", ct);
+                    }
+                }
+            }
+        }
+
+        private static int ComputeBackoffMs(int attempt, string key)
+        {
+            int baseDelay = Math.Min(MaxBackoffMs, BaseBackoffMs << Math.Min(attempt - 1, 4));
+            int jitter = ((key ?? string.Empty).GetHashCode() & 0x7fffffff) % (MaxJitterMs + 1);
+            return baseDelay + jitter;
         }
     }
 }

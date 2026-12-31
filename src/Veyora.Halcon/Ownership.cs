@@ -48,6 +48,7 @@ namespace Veyora.Halcon
         {
             try
             {
+                HalconRuntime.EnsureInitialized();
                 return OperationResult<T>.Ok(execute());
             }
             catch (ArgumentException ex)

@@ -91,6 +91,7 @@ namespace Veyora.Wpf.Common.Canvas
                 return false;
             }
 
+            HalconRuntime.EnsureInitialized();
             _activeRadiusPx = ClampRadiusPx(radiusPx);
             _activeAction = action;
             _isStrokeActive = true;
@@ -161,6 +162,7 @@ namespace Veyora.Wpf.Common.Canvas
                 return;
             }
 
+            HalconRuntime.EnsureInitialized();
             bool hadContent = _isStrokeActive || HasMask;
             _isStrokeActive = false;
             _activeStrokePoints.Clear();
@@ -186,6 +188,7 @@ namespace Veyora.Wpf.Common.Canvas
                     "掩膜笔刷控制器已释放。");
             }
 
+            HalconRuntime.EnsureInitialized();
             if (_maskRegion == null || !_maskRegion.IsInitialized() || GetMaskAreaPxInternal() <= 0L)
             {
                 return OperationResult<HalconObjectGuard<HRegion>>.Fail(
@@ -215,6 +218,7 @@ namespace Veyora.Wpf.Common.Canvas
         internal bool TryCreateDisplayRegionCopy(out HRegion copy)
         {
             copy = null;
+            HalconRuntime.EnsureInitialized();
             if (_disposed || _maskRegion == null || !_maskRegion.IsInitialized() || GetMaskAreaPxInternal() <= 0L)
             {
                 return false;
@@ -290,6 +294,7 @@ namespace Veyora.Wpf.Common.Canvas
         /// </summary>
         private static void ExecuteWithUnclippedRegions(Action action)
         {
+            HalconRuntime.EnsureInitialized();
             HTuple previousClip = null;
             bool restoreTrue = false;
             try

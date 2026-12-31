@@ -48,7 +48,7 @@ namespace Veyora.Tests.Station6418.Verification
             await InspectAsync(true);
             Assert.AreEqual(2, Live.Holes.Length);
             var previous = Live.Pre;
-            Assert.IsNotNull(previous);
+            Assert.IsNotNull(previous, "PreHint=" + Live.PreHint + " PostHint=" + Live.PostHint + " Message=" + Live.Message + " Follow=" + Live.Follow + " Busy=" + Live.IsBusy);
             await Live.SwitchAsync(Live.Recipes[1]);
             Assert.AreSame(previous, Live.Pre);
             Assert.AreSame(Live.Recipes[0], Live.PendingSelectedRecipe);
@@ -111,11 +111,16 @@ namespace Veyora.Tests.Station6418.Verification
             {
                 await Live.StartAsync();
                 Assert.AreEqual(VerdictBannerState.Fault, Live.Verdict, Live.Message);
+                Assert.IsFalse(Live.IsBusy, "归档提交失败后不得停留在检测中状态");
+                Assert.IsTrue(Live.CanStart, Live.Message);
             }
             finally
             {
                 NativeSqliteLock.CloseLock(db);
             }
+            // 索引锁释放后必须可恢复并再次成功检测归档，而不是永久卡死在异常态。
+            Live.SetManifest(Samples + "good.tsv");
+            await InspectAsync(true);
             string file = Path.Combine(Root, "blocked");
             File.WriteAllText(file, "occupied");
             using (var session = new StationSessionController(new OfflineManifestSource(), file))

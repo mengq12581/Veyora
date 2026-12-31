@@ -25,6 +25,7 @@ namespace Veyora.Wpf.Common.Canvas
         /// </summary>
         public static WriteableBitmap ConvertSnapshotToBitmap(VisionFrameSnapshot snapshot, out bool domainWasExpanded)
         {
+            HalconRuntime.EnsureInitialized();
             if (snapshot == null)
             {
                 throw new ArgumentNullException(nameof(snapshot));
@@ -93,6 +94,7 @@ namespace Veyora.Wpf.Common.Canvas
         /// </summary>
         public static WriteableBitmap CreateMaskOverlayBitmap(HRegion maskRegion, int imageWidthPx, int imageHeightPx)
         {
+            HalconRuntime.EnsureInitialized();
             if (maskRegion == null || !maskRegion.IsInitialized() || imageWidthPx <= 0 || imageHeightPx <= 0)
             {
                 return null;
@@ -166,6 +168,7 @@ namespace Veyora.Wpf.Common.Canvas
         /// </summary>
         public static HalconObjectGuard<HImage> ConvertBitmapSourceToHImage(BitmapSource source)
         {
+            HalconRuntime.EnsureInitialized();
             if (source == null)
             {
                 throw new ArgumentNullException(nameof(source));
@@ -234,6 +237,7 @@ namespace Veyora.Wpf.Common.Canvas
         /// </summary>
         internal static bool IsDomainReduced(HImage image, int widthPx, int heightPx)
         {
+            HalconRuntime.EnsureInitialized();
             long expectedArea = (long)widthPx * heightPx;
             if (expectedArea <= 0L)
             {

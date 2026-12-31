@@ -25,6 +25,9 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
         private const int SelectionDebounceMs = 35;
         // 诊断日志固定落 E 盘，与归档目录分离，预检拒绝时不污染归档根。
         private const string DiagnosticLogDirectory = @"E:\jst\6418-bot-work\logs";
+        // 停止/关窗排空上限：任何状态下都必须有界完成，绝不无限等待子进程或图像解码。
+        private const int ActiveDrainTimeoutMs = 4000;
+        private const int ImageDrainTimeoutMs = 2000;
         private static readonly string[] Faces = { null, "A", "B" };
         private string _defaultLeft;
         private string _defaultRight;
@@ -190,7 +193,7 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
                 if (_closed || !Session.Images.IsCurrent(version))
                     return;
                 var read = await Session.Images.LoadAsync(Path.Combine(_root, point.RunFolder, file), version);
-                if (_closed || !Session.Images.IsCurrent(version))
+                if (_closed || _disposed || !Session.Images.IsCurrent(version))
                 {
                     read.Value?.Dispose();
                     return;
@@ -452,9 +455,36 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
             _closed = true;
             Session.Images.BeginSelection();
             Session.RequestStop();
-            await _active;
-            ShowError("正在释放图像…");
-            await Task.WhenAll(_reads.ToArray());
+            Task active = _active;
+            if (active != null && await Task.WhenAny(active, Task.Delay(ActiveDrainTimeoutMs)) != active)
+            {
+                Record("等待检测任务退出超时 " + ActiveDrainTimeoutMs + " ms，继续释放资源");
+                TerminateActiveWorkersQuietly("检测任务排空超时");
+            }
+            if (!_disposed)
+                ShowError("正在释放图像…");
+            Task[] reads = _reads.ToArray();
+            if (reads.Length > 0)
+            {
+                Task allReads = Task.WhenAll(reads);
+                if (await Task.WhenAny(allReads, Task.Delay(ImageDrainTimeoutMs)) != allReads)
+                {
+                    Record("等待图像解码退出超时 " + ImageDrainTimeoutMs + " ms，继续释放资源");
+                    TerminateActiveWorkersQuietly("图像排空超时");
+                }
+            }
+        }
+
+        private void TerminateActiveWorkersQuietly(string reason)
+        {
+            try
+            {
+                IsolatedWorkerClient.TerminateActiveWorkers();
+            }
+            catch (Exception ex)
+            {
+                Record(reason + " 回收检测子进程失败 " + ex.Message);
+            }
         }
 
         public void Dispose()

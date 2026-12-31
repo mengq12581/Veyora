@@ -22,6 +22,7 @@ namespace Veyora.Station6418.Wpf.Runtime
             Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
             try
             {
+                HalconRuntime.EnsureInitialized();
                 var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
                 var command = WorkerCommandEnvelope.Decode(input.ReadLine());
                 var stop = new CancellationTokenSource();
