@@ -1,5 +1,6 @@
 using System.Windows;
 
+using Veyora.Studio.Wpf.Editing.Drop;
 using Veyora.Studio.Wpf.Services;
 using Veyora.Studio.Wpf.ViewModels;
 
@@ -19,8 +20,10 @@ namespace Veyora.Studio.Wpf
             base.OnStartup(e);
             _gateway = new StudioProjectSessionGateway();
             var dialogs = new StudioWpfDialogService(() => MainWindow);
-            var viewModel = new StudioWindowViewModel(_gateway, dialogs, StudioAppComposition.LoadPlatformToolDescriptors());
-            var window = new MainWindow(viewModel);
+            var descriptors = StudioAppComposition.LoadPlatformToolDescriptors();
+            var viewModel = new StudioWindowViewModel(_gateway, dialogs, descriptors);
+            // 工作台主窗口与视图模型复用同一份真实平台工具目录，拖入创建节点的默认参数与左侧工具箱完全同源。
+            var window = new MainWindow(viewModel, new ToolNodeCreationService(descriptors));
             MainWindow = window;
             window.Show();
         }

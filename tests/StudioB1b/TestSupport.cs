@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 
 using Newtonsoft.Json.Linq;
 
@@ -11,38 +12,110 @@ using Veyora.Studio.Wpf.Services;
 
 namespace Veyora.Studio.B1b.Tests
 {
-    /// <summary>StudioB1b 测试环境：全部临时文件限定在 E 盘过程目录，禁止向 C 盘输出过程文件。</summary>
+    /// <summary>
+    /// StudioB1b 测试环境：全部临时文件、截图等过程产物限定在独立的 E 盘运行根下，
+    /// 运行根按“工作根 / 分支+工作树标识 / 运行 ID”隔离，避免并行任务与同名输出互相覆盖；
+    /// 禁止向 C 盘或只读老仓输出过程文件。运行根优先取脚本导出的 VEYORA_STUDIO_TEST_RUN_ROOT，
+    /// 直接运行 dotnet test 时回退为工作根下 direct\&lt;时间-PID-随机&gt; 的进程级唯一目录。
+    /// </summary>
     internal static class StudioTestEnv
     {
-        public const string TestTempRoot = @"E:\jst\6418-bot-work\B-1b\studio-fix\tmp\tests";
-        public const string ShotsDirectory = @"E:\jst\6418-bot-work\B-1b\studio-fix\shots";
-        public const string GoldenDemoLegacy = @"E:\jst\6418-bot-work\golden-baseline\migrated-rvproj\6418-demo.rvproj.json";
+        public const string DefaultWorkRoot = @"E:\jst\6418-bot-work\studio-test-runs";
+        public const string DefaultGoldenDemoLegacy = @"E:\jst\6418-bot-work\golden-baseline\migrated-rvproj\6418-demo.rvproj.json";
+        public const string RunRootEnvironmentVariable = "VEYORA_STUDIO_TEST_RUN_ROOT";
+        public const string WorkRootEnvironmentVariable = "VEYORA_STUDIO_TEST_WORK_ROOT";
+        public const string GoldenDemoLegacyEnvironmentVariable = "VEYORA_STUDIO_GOLDEN_DEMO_LEGACY";
+
+        private static readonly Lazy<string> RunRootLazy = new Lazy<string>(ResolveRunRoot);
+
+        /// <summary>本次测试运行的独立根目录（E 盘绝对路径；优先取 VEYORA_STUDIO_TEST_RUN_ROOT）。</summary>
+        public static string RunRoot
+        {
+            get { return RunRootLazy.Value; }
+        }
+
+        /// <summary>本次运行的临时测试目录根（位于 RunRoot\tmp\tests，不与其他树/运行共享）。</summary>
+        public static string TestTempRoot
+        {
+            get { return Path.Combine(RunRoot, "tmp", "tests"); }
+        }
+
+        /// <summary>本次运行的截图目录（位于 RunRoot\shots，同名截图不会覆盖其他树/运行）。</summary>
+        public static string ShotsDirectory
+        {
+            get { return Path.Combine(RunRoot, "shots"); }
+        }
+
+        /// <summary>只读黄金基线旧工程：默认取共享只读基线，可用 VEYORA_STUDIO_GOLDEN_DEMO_LEGACY 覆盖（仅读取，不写入）。</summary>
+        public static string GoldenDemoLegacy
+        {
+            get
+            {
+                string overridePath = Environment.GetEnvironmentVariable(GoldenDemoLegacyEnvironmentVariable);
+                if (string.IsNullOrWhiteSpace(overridePath))
+                {
+                    return NormalizeSafeEDrivePath(DefaultGoldenDemoLegacy, "DefaultGoldenDemoLegacy", true);
+                }
+
+                return NormalizeSafeEDrivePath(overridePath, GoldenDemoLegacyEnvironmentVariable, true);
+            }
+        }
 
         public static string CreateTempDirectory(string prefix)
         {
-            Directory.CreateDirectory(TestTempRoot);
-            string path = Path.Combine(TestTempRoot, prefix + "-" + Guid.NewGuid().ToString("N").Substring(0, 10));
+            string root = TestTempRoot;
+            Directory.CreateDirectory(root);
+            string safePrefix = SanitizeSegment(prefix, "temp");
+            string path = Path.Combine(root, safePrefix + "-" + Guid.NewGuid().ToString("N").Substring(0, 10));
+            if (!IsStrictlyUnder(path, TestTempRoot))
+            {
+                throw new InvalidOperationException("StudioB1b 临时目录越出本次运行根：" + path);
+            }
+
             Directory.CreateDirectory(path);
             return path;
         }
 
         public static void DeleteDirectoryQuietly(string path)
         {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            string full;
             try
             {
-                if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                System.Diagnostics.Trace.TraceWarning("清理 StudioB1b 临时目录失败（路径非法：" + path + "）：" + ex.Message);
+                return;
+            }
+
+            // 越界保护：只允许清理本次运行根 tmp\tests 下自建的临时目录，禁止触碰其他树、共享目录及运行根之外的任何路径。
+            if (!IsStrictlyUnder(full, TestTempRoot))
+            {
+                System.Diagnostics.Trace.TraceWarning("拒绝清理本次 StudioB1b 运行根之外的目录：" + full);
+                return;
+            }
+
+            try
+            {
+                if (Directory.Exists(full))
                 {
-                    Directory.Delete(path, true);
+                    Directory.Delete(full, true);
                 }
             }
             catch (IOException ex)
             {
                 // 进程句柄尚未释放时清理失败不掩盖测试断言结果，但记录诊断便于排查。
-                System.Diagnostics.Trace.TraceWarning("清理 StudioB1b 临时目录失败（" + path + "）：" + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("清理 StudioB1b 临时目录失败（" + full + "）：" + ex.Message);
             }
             catch (UnauthorizedAccessException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("清理 StudioB1b 临时目录无权限（" + path + "）：" + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("清理 StudioB1b 临时目录无权限（" + full + "）：" + ex.Message);
             }
         }
 
@@ -58,6 +131,146 @@ namespace Veyora.Studio.B1b.Tests
             {
                 return BitConverter.ToString(sha.ComputeHash(stream));
             }
+        }
+
+        private static string ResolveRunRoot()
+        {
+            string configuredRunRoot = Environment.GetEnvironmentVariable(RunRootEnvironmentVariable);
+            if (!string.IsNullOrWhiteSpace(configuredRunRoot))
+            {
+                return NormalizeSafeEDrivePath(configuredRunRoot, RunRootEnvironmentVariable, false);
+            }
+
+            string workRoot = Environment.GetEnvironmentVariable(WorkRootEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(workRoot))
+            {
+                workRoot = DefaultWorkRoot;
+            }
+
+            workRoot = NormalizeSafeEDrivePath(workRoot, WorkRootEnvironmentVariable, false);
+            // 未经统一脚本直接 dotnet test 时，用进程级唯一目录隔离，避免多进程同名输出互相覆盖。
+            string token = DateTime.Now.ToString("yyyyMMdd-HHmmss")
+                + "-" + System.Diagnostics.Process.GetCurrentProcess().Id
+                + "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            return Path.Combine(workRoot, "direct", token);
+        }
+
+        private static string NormalizeSafeEDrivePath(string path, string sourceName, bool allowOldRepo)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new InvalidOperationException(sourceName + " 不能为空路径。");
+            }
+
+            string trimmed = path.Trim();
+            bool isEDriveRooted = trimmed.Length >= 3
+                && char.ToUpperInvariant(trimmed[0]) == 'E'
+                && trimmed[1] == ':'
+                && (trimmed[2] == '\\' || trimmed[2] == '/');
+            if (!isEDriveRooted)
+            {
+                throw new InvalidOperationException(sourceName + " 必须是以 E:\\ 开头的 E 盘绝对路径（禁止 C 盘/其他盘、相对路径与 UNC）：" + path);
+            }
+
+            string full;
+            try
+            {
+                full = Path.GetFullPath(trimmed);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                throw new InvalidOperationException(sourceName + " 不是合法路径：" + path, ex);
+            }
+
+            if (full.Length < 3 || char.ToUpperInvariant(full[0]) != 'E' || full[1] != ':' || full[2] != '\\')
+            {
+                throw new InvalidOperationException(sourceName + " 规范化后不在 E 盘：" + full);
+            }
+
+            string body = full.Substring(2);
+            foreach (char c in body)
+            {
+                bool illegal = c < 32 || c == ':' || c == '<' || c == '>' || c == '"' || c == '|' || c == '?' || c == '*';
+                if (illegal)
+                {
+                    throw new InvalidOperationException(sourceName + " 含非法路径字符：" + full);
+                }
+            }
+
+            if (!allowOldRepo && IsSameOrUnder(full, @"E:\jst\6418"))
+            {
+                throw new InvalidOperationException(sourceName + " 不得指向只读老仓 E:\\jst\\6418：" + full);
+            }
+
+            return TrimTrailingSeparators(full);
+        }
+
+        private static string SanitizeSegment(string value, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return fallback;
+            }
+
+            StringBuilder builder = new StringBuilder(value.Length);
+            foreach (char c in value.Trim())
+            {
+                bool allowed = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '-'
+                    || c == '_';
+                builder.Append(allowed ? c : '_');
+            }
+
+            string result = builder.ToString().Trim('_', '-');
+            if (result.Length == 0)
+            {
+                return fallback;
+            }
+
+            return result.Length > 32 ? result.Substring(0, 32) : result;
+        }
+
+        private static bool IsStrictlyUnder(string candidate, string root)
+        {
+            string candidateFull = TrimTrailingSeparators(Path.GetFullPath(candidate));
+            string rootFull = TrimTrailingSeparators(Path.GetFullPath(root));
+            if (string.Equals(candidateFull, rootFull, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return candidateFull.StartsWith(rootFull + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSameOrUnder(string candidate, string root)
+        {
+            string candidateFull = TrimTrailingSeparators(Path.GetFullPath(candidate));
+            string rootFull = TrimTrailingSeparators(Path.GetFullPath(root));
+            if (string.Equals(candidateFull, rootFull, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return candidateFull.StartsWith(rootFull + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string TrimTrailingSeparators(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return path;
+            }
+
+            string trimmed = path.TrimEnd('\\', '/');
+            // 根目录（如 E:\）去尾分隔符后会变成 "E:"，需还原，避免前缀比较误判。
+            if (trimmed.Length == 2 && trimmed[1] == ':')
+            {
+                return trimmed + "\\";
+            }
+
+            return trimmed;
         }
     }
 
@@ -79,6 +292,18 @@ namespace Veyora.Studio.B1b.Tests
         public List<string> ErrorTitles { get; } = new List<string>();
 
         public List<string> ErrorMessages { get; } = new List<string>();
+
+        public Queue<string> RenameAnswers { get; } = new Queue<string>();
+
+        public List<string> RenameRequests { get; } = new List<string>();
+
+        public Queue<bool> LinkOrderConfirmChoices { get; } = new Queue<bool>();
+
+        public List<string> LinkOrderConfirmMessages { get; } = new List<string>();
+
+        public Queue<bool> DeleteImpactConfirmChoices { get; } = new Queue<bool>();
+
+        public List<string> DeleteImpactConfirmMessages { get; } = new List<string>();
 
         public int OpenDialogRequests { get; private set; }
 
@@ -112,6 +337,24 @@ namespace Veyora.Studio.B1b.Tests
         {
             ErrorTitles.Add(title ?? string.Empty);
             ErrorMessages.Add(message ?? string.Empty);
+        }
+
+        public string PromptNodeRename(string currentName)
+        {
+            RenameRequests.Add(currentName ?? string.Empty);
+            return RenameAnswers.Count > 0 ? RenameAnswers.Dequeue() : null;
+        }
+
+        public bool ConfirmLinkOrderChange(string message)
+        {
+            LinkOrderConfirmMessages.Add(message ?? string.Empty);
+            return LinkOrderConfirmChoices.Count > 0 && LinkOrderConfirmChoices.Dequeue();
+        }
+
+        public bool ConfirmNodeDeleteImpact(string message)
+        {
+            DeleteImpactConfirmMessages.Add(message ?? string.Empty);
+            return DeleteImpactConfirmChoices.Count > 0 && DeleteImpactConfirmChoices.Dequeue();
         }
     }
 

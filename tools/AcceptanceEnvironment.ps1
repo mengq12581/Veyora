@@ -1,4 +1,7 @@
 $ErrorActionPreference = 'Stop'
+# 覆盖旧父进程可能继承的环境（不依赖用户级配置）：显式禁止 dotnet CLI 自动把全局工具目录追加进用户 PATH。
+$env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
+if ($env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH -ne 'false') { throw '无法禁用 DOTNET_ADD_GLOBAL_TOOLS_TO_PATH，已中止以避免修改 PATH。' }
 # 重定向到文件时按 UTF-8 输出，保证验收日志中文可读（默认会随系统代码页输出 GBK）。
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $repo = Split-Path $PSScriptRoot

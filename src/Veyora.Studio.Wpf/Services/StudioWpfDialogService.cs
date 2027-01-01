@@ -87,13 +87,43 @@ namespace Veyora.Studio.Wpf.Services
         public void ShowError(string title, string message)
         {
             var dialog = new StudioMessageDialog(title, message);
+            AttachOwner(dialog);
+            dialog.ShowDialog();
+        }
+
+        /// <inheritdoc />
+        public string PromptNodeRename(string currentName)
+        {
+            var dialog = new StudioRenameDialog(currentName);
+            AttachOwner(dialog);
+            bool? accepted = dialog.ShowDialog();
+            return accepted == true ? dialog.NewName : null;
+        }
+
+        /// <inheritdoc />
+        public bool ConfirmLinkOrderChange(string message)
+        {
+            // 调整执行顺序会改变流程行为：确认按钮不作默认键，按 Enter 默认落到“取消”，必须显式点击才应用。
+            var dialog = new StudioConfirmDialog("确认调整执行顺序", message, "应用顺序调整", "取消", false);
+            AttachOwner(dialog);
+            return dialog.ShowDialog() == true;
+        }
+
+        /// <inheritdoc />
+        public bool ConfirmNodeDeleteImpact(string message)
+        {
+            var dialog = new StudioConfirmDialog("确认删除节点", message, "确认删除", "取消", false);
+            AttachOwner(dialog);
+            return dialog.ShowDialog() == true;
+        }
+
+        private void AttachOwner(Window dialog)
+        {
             Window owner = _ownerProvider();
             if (owner != null && owner.IsVisible)
             {
                 dialog.Owner = owner;
             }
-
-            dialog.ShowDialog();
         }
 
         private string ShowOpenFile(OpenFileDialog dialog)

@@ -1,4 +1,7 @@
 . "$PSScriptRoot\AcceptanceEnvironment.ps1"
+# 入口自身也显式声明保护，覆盖旧父进程环境（不依赖调用方、用户级环境变量或配置）。
+$env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
+if ($env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH -ne 'false') { throw '无法禁用 DOTNET_ADD_GLOBAL_TOOLS_TO_PATH，已中止以避免修改 PATH。' }
 $rows = [Collections.Generic.List[object]]::new()
 function Invoke-AcceptanceStep($Name,[scriptblock]$Action) {
     Write-Host "正在检查  $Name"

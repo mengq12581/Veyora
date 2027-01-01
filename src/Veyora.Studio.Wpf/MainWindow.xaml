@@ -342,7 +342,7 @@
               <TextBlock Grid.Column="1" Text="{Binding FlowMetaText}" Margin="0,0,8,0" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
             </Grid>
           </Border>
-          <controls:FlowCanvasControl Grid.Row="1" />
+          <controls:FlowCanvasControl x:Name="FlowCanvas" Grid.Row="1" />
         </Grid>
       </Border>
 
@@ -415,7 +415,12 @@
                         BorderBrush="{StaticResource Studio.Brush.CardBorder}"
                         BorderThickness="1"
                         CornerRadius="6"
-                        ToolTip="{Binding ToolTypeId}">
+                        Cursor="Hand"
+                        ToolTip="{Binding ToolTypeId}"
+                        PreviewMouseLeftButtonDown="OnToolCardPreviewMouseLeftButtonDown"
+                        PreviewMouseMove="OnToolCardPreviewMouseMove"
+                        PreviewMouseLeftButtonUp="OnToolCardPreviewMouseLeftButtonUp"
+                        LostMouseCapture="OnToolCardLostMouseCapture">
                   <StackPanel VerticalAlignment="Center">
                     <Border Width="28" Height="28" CornerRadius="6" HorizontalAlignment="Center" Background="{Binding CategoryKey, Converter={StaticResource StudioCategoryBrush}}">
                       <controls:StudioIcon IconKey="{Binding IconKey}" Width="17" Height="17" Foreground="White" />
@@ -428,7 +433,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <Border BorderBrush="{StaticResource Studio.Brush.LineSoft}" BorderThickness="0,1,0,0" Padding="0,7,0,0" Margin="0,2,0,0">
-            <TextBlock Text="首期范围：档位 1 · 来自 PlatformToolRegistry；拖入画布与节点编辑将在后续切片提供。"
+            <TextBlock Text="首期范围：档位 1 · 来自 PlatformToolRegistry；按住卡片拖入流程画布创建节点（Esc 取消），不自动连线。"
                        FontSize="9.5"
                        Foreground="{StaticResource Studio.Brush.Text4}"
                        TextWrapping="Wrap" />
@@ -456,6 +461,37 @@
           <TextBlock Text="Veyora Vision · Studio 首批工作台" FontSize="9" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
         </StackPanel>
       </Grid>
+    </Border>
+
+    <!-- ================= 工具卡拖拽跟随预览（仅视图反馈，不参与命中测试） ================= -->
+    <Border x:Name="ToolDragGhost"
+            Grid.Row="0"
+            Grid.RowSpan="5"
+            Panel.ZIndex="100"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Visibility="Collapsed"
+            IsHitTestVisible="False"
+            Background="#F2262E38"
+            BorderBrush="{StaticResource Studio.Brush.Accent}"
+            BorderThickness="1"
+            CornerRadius="7"
+            Padding="9,7">
+      <Border.RenderTransform>
+        <TranslateTransform x:Name="ToolDragGhostTransform" />
+      </Border.RenderTransform>
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.55" Color="#000000" />
+      </Border.Effect>
+      <StackPanel Orientation="Horizontal">
+        <Border Width="24" Height="24" CornerRadius="5" Background="{StaticResource Studio.Brush.AccentDim}">
+          <controls:StudioIcon x:Name="ToolDragGhostIcon" IconKey="Unknown" Width="14" Height="14" Foreground="White" />
+        </Border>
+        <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
+          <TextBlock x:Name="ToolDragGhostTitle" FontSize="12" FontWeight="SemiBold" Foreground="#FFF2F5F8" />
+          <TextBlock x:Name="ToolDragGhostHint" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text3}" />
+        </StackPanel>
+      </StackPanel>
     </Border>
   </Grid>
 </Window>

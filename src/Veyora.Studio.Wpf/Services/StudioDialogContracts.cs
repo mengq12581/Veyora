@@ -33,5 +33,14 @@ namespace Veyora.Studio.Wpf.Services
 
         /// <summary>展示错误信息（纯 WPF 对话框）。</summary>
         void ShowError(string title, string message);
+
+        /// <summary>询问节点重命名后的新显示名（预填当前名）；用户取消返回 null。</summary>
+        string PromptNodeRename(string currentName);
+
+        /// <summary>连线将改变流程执行顺序时明确提示变化内容并询问是否应用；用户取消返回 false。</summary>
+        bool ConfirmLinkOrderChange(string message);
+
+        /// <summary>删除节点存在引用影响时展示影响清单并询问是否确认删除；用户取消返回 false。</summary>
+        bool ConfirmNodeDeleteImpact(string message);
     }
 }

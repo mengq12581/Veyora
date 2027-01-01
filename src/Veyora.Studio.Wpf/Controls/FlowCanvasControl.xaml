@@ -92,7 +92,9 @@
                   Background="Transparent"
                   PreviewMouseLeftButtonDown="OnNodePreviewMouseLeftButtonDown"
                   MouseMove="OnNodeMouseMove"
-                  PreviewMouseLeftButtonUp="OnNodePreviewMouseLeftButtonUp">
+                  PreviewMouseLeftButtonUp="OnNodePreviewMouseLeftButtonUp"
+                  PreviewMouseRightButtonDown="OnNodePreviewMouseRightButtonDown"
+                  LostMouseCapture="OnNodeLostMouseCapture">
               <Border Style="{StaticResource Studio.NodeCardStyle}">
                 <Grid>
                   <Grid.ColumnDefinitions>
@@ -118,7 +120,7 @@
                   </StackPanel>
                 </Grid>
               </Border>
-              <!-- 上下端口（本批仅作顺序连接线视觉端点，不提供手动连线） -->
+              <!-- 上下端口（顺序连接线视觉端点；手动连线手势为 Shift + 从源节点拖到目标节点） -->
               <Ellipse Width="11" Height="11" Fill="#FF2A323C" Stroke="#FF8F9CAA" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-5,0,0" />
               <Ellipse Width="11" Height="11" Fill="#FF2A323C" Stroke="#FF8F9CAA" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-5" />
             </Grid>
@@ -126,6 +128,46 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </Canvas>
+
+    <!-- ================= 覆盖层：工具卡拖入落点提示（位于其他覆盖层之下，不遮挡面包屑/缩略导航/浮窗） ================= -->
+    <Border x:Name="DropCueBorder"
+            Margin="12"
+            CornerRadius="8"
+            BorderThickness="2"
+            BorderBrush="{StaticResource Studio.Brush.Accent}"
+            Background="{StaticResource Studio.Brush.AccentDim}"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0">
+        <Border Background="#E6222932" BorderBrush="#FF3A4552" BorderThickness="1" CornerRadius="12" Padding="12,5">
+          <TextBlock x:Name="DropCueText"
+                     Text="释放以在当前流程创建节点（Esc 取消）"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="#FFF2F5F8" />
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- ================= 覆盖层：手动连线预检提示（Shift + 拖动节点时显示，不参与命中） ================= -->
+    <Border x:Name="LinkCueBorder"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Margin="0,40,0,0"
+            MaxWidth="520"
+            Padding="12,5"
+            CornerRadius="12"
+            BorderThickness="1"
+            Background="#E6222932"
+            BorderBrush="{StaticResource Studio.Brush.Accent}"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+      <TextBlock x:Name="LinkCueText"
+                 FontSize="11.5"
+                 FontWeight="SemiBold"
+                 Foreground="#FFF2F5F8"
+                 TextTrimming="CharacterEllipsis" />
+    </Border>
 
     <!-- ================= 覆盖层：面包屑 ================= -->
     <Border HorizontalAlignment="Left"
@@ -180,7 +222,7 @@
                 Visibility="{Binding ShowEmptyFlowHint, Converter={StaticResource BoolToVisibility}}">
       <controls:StudioIcon IconKey="Flow" Width="34" Height="34" Foreground="#FF4A5665" HorizontalAlignment="Center" />
       <TextBlock Text="空流程" Margin="0,10,0,0" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" HorizontalAlignment="Center" />
-      <TextBlock Text="当前流程尚无节点；工具箱拖入与节点编辑将在后续切片提供。"
+      <TextBlock Text="当前流程尚无节点；从左侧工具箱按住卡片拖入画布即可创建节点（Esc 取消）。"
                  Margin="0,5,0,0"
                  FontSize="11"
                  Foreground="{StaticResource Studio.Brush.Text3}"
@@ -196,7 +238,7 @@
                FontSize="10"
                Foreground="{StaticResource Studio.Brush.Text4}"
                IsHitTestVisible="False"
-               Text="双击节点打开只读参数浮窗 · 拖动节点调整布局 · 拖动空白平移 · 滚轮缩放" />
+               Text="拖入卡片创建节点（Esc 取消） · 双击节点打开只读参数浮窗 · 右键节点打开菜单 · Shift+拖动节点到另一节点建立执行顺序连线（Esc 取消） · 拖动节点调整布局 · 拖动空白平移 · 滚轮缩放" />
 
     <!-- ================= 覆盖层：缩略导航 ================= -->
     <Border HorizontalAlignment="Right"

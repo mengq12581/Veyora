@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 using CommunityToolkit.Mvvm.Input;
 
@@ -11,6 +12,9 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 using Veyora.Flow;
+using Veyora.Studio.Wpf.Editing.Drop;
+using Veyora.Studio.Wpf.Editing.Links;
+using Veyora.Studio.Wpf.Editing.Nodes;
 using Veyora.Studio.Wpf.Services;
 using Veyora.Wpf.Common.ViewModels;
 
@@ -32,6 +36,10 @@ namespace Veyora.Studio.Wpf.ViewModels
         private readonly Dictionary<string, VisionToolDescriptor> _descriptors;
         private readonly List<string> _logHistory = new List<string>();
         private readonly ObservableCollection<FlowNodeViewModel> _emptyNodes = new ObservableCollection<FlowNodeViewModel>();
+        private readonly NodeEditService _nodeEditService;
+        private readonly NodeEditMenuBuilder _nodeEditMenuBuilder;
+        private readonly IStudioLinkEditService _linkEditService;
+        private NodeParameterClipboard _parameterClipboard = NodeParameterClipboard.Empty;
 
         private StudioProjectSessionData _session;
         private StudioFlowTabViewModel _selectedFlow;
@@ -39,6 +47,7 @@ namespace Veyora.Studio.Wpf.ViewModels
         private bool _isDirty;
         private string _logText = string.Empty;
         private string _lastDirectory;
+        private string _lastLinkPreviewFailure;
 
         private StudioLayoutMode _layoutMode = StudioLayoutMode.Balanced;
         private double _splitRatio = StudioCanvasMetrics.BalancedSplitRatio;
@@ -84,6 +93,10 @@ namespace Veyora.Studio.Wpf.ViewModels
                 ordered.Add(descriptor);
                 _descriptors[descriptor.ToolTypeId] = descriptor;
             }
+
+            _nodeEditService = new NodeEditService();
+            _nodeEditMenuBuilder = new NodeEditMenuBuilder(_nodeEditService);
+            _linkEditService = new StudioLinkEditService();
 
             ToolCategories = StudioToolCatalog.BuildCategories(ordered);
             ToolCountNumber = ordered.Count.ToString(CultureInfo.InvariantCulture);
@@ -832,6 +845,8 @@ namespace Veyora.Studio.Wpf.ViewModels
             _session = data;
             _selectedNode = null;
             _selectedFlow = null;
+            // 参数剪贴板绑定来源文档与流程：切换工程后必须清空，避免把旧工程参数粘贴到新工程。
+            _parameterClipboard = NodeParameterClipboard.Empty;
             // 会话切换必须走统一关闭路径：它会在浮窗原本可见时通知 IsParameterPopupVisible 等属性，
             // 否则切换/新建后界面仍显示旧工程的参数浮窗与标题内容。
             CloseParameterPopupInternal();
@@ -906,21 +921,7 @@ namespace Veyora.Studio.Wpf.ViewModels
                     continue;
                 }
 
-                VisionToolDescriptor descriptor;
-                _descriptors.TryGetValue(node.ToolTypeId ?? string.Empty, out descriptor);
-                var nodeViewModel = new FlowNodeViewModel(node, descriptor, ordinal);
-                double x = StudioCanvasMetrics.DefaultNodeX;
-                double y = StudioCanvasMetrics.DefaultNodeY + ordinal * StudioCanvasMetrics.DefaultNodeStepY;
-                NodeLayoutEntry entry;
-                if (!string.IsNullOrEmpty(node.Id) && TryReadNodeLayout(data.Document, flow.Name, node.Id, out entry))
-                {
-                    x = entry.X;
-                    y = entry.Y;
-                }
-
-                nodeViewModel.X = x;
-                nodeViewModel.Y = y;
-                tab.Nodes.Add(nodeViewModel);
+                tab.Nodes.Add(CreateNodeViewModel(data, tab, node, ordinal));
                 ordinal++;
             }
         }
@@ -1444,6 +1445,858 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         #endregion
 
+        #region 节点编辑、手动连线与拖入同步（B-1c 集成）
+
+        /// <summary>当前参数剪贴板（同一工程/流程/工具类型之间粘贴参数；切换/新建/打开工程后清空）。</summary>
+        public NodeParameterClipboard ParameterClipboard => _parameterClipboard;
+
+        /// <summary>
+        /// 为当前流程节点构建右键菜单模型（顺序同 B1-09：断开连接、删除、复制、复制参数、粘贴参数、重命名、禁用/启用）：
+        /// 只读分析，不修改文档。只读保护、非节点 ID 模式、非顶层节点等由编辑服务统一评估为不可用并给出原因；
+        /// 节点不属于当前流程、未打开工程或旧版节点无永久 ID 时返回 null。
+        /// </summary>
+        public NodeEditMenu BuildNodeContextMenu(FlowNodeViewModel node)
+        {
+            if (node == null || _session == null || _selectedFlow == null || !_selectedFlow.Nodes.Contains(node))
+            {
+                return null;
+            }
+
+            if (string.IsNullOrEmpty(node.NodeId))
+            {
+                return null;
+            }
+
+            try
+            {
+                return _nodeEditMenuBuilder.Build(
+                    _session.Document,
+                    _selectedFlow.Flow,
+                    node.NodeId,
+                    _parameterClipboard,
+                    _session.IsReadOnlyProtected,
+                    _session.ProtectionReason);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("构建节点右键菜单失败", ex);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 交互式执行右键菜单动作：不可用项只提示原因；重命名先询问新名称；删除存在引用影响时先展示影响清单并确认。
+        /// 用户取消、被拒绝或失败时文档与界面现场保持不变并返回 null；成功返回强类型结果。
+        /// </summary>
+        public NodeEditResult RequestNodeEdit(FlowNodeViewModel node, NodeEditMenuItem item)
+        {
+            if (item == null)
+            {
+                return null;
+            }
+
+            if (!item.IsAvailable)
+            {
+                string reason = string.IsNullOrWhiteSpace(item.UnavailableReason) ? item.Label + "当前不可用" : item.UnavailableReason;
+                StatusMessage = "操作不可用：" + reason;
+                AppendLog("节点操作不可用 [" + item.UnavailableCode + "]：" + reason);
+                return null;
+            }
+
+            if (!IsEditableNode(node))
+            {
+                StatusMessage = "当前工程不可编辑或节点不在当前流程，未执行操作";
+                AppendLog("节点操作被拒绝：" + item.Label + "（当前工程不可编辑或节点已失效）");
+                return null;
+            }
+
+            NodeEditRequest request = item.Request;
+            if (request == null)
+            {
+                // 断开连接没有真实能力时不提供伪请求，不模拟断线。
+                StatusMessage = "该操作当前不可用：" + item.Label;
+                AppendLog("节点操作不可用：" + item.Label + "（无可用请求）");
+                return null;
+            }
+
+            if (request.Action != item.Action)
+            {
+                // 菜单动作与强类型请求不一致时显式拒绝，既避免错误执行成另一动作，也避免强转异常击穿右键菜单输入事件。
+                return RejectMismatchedNodeEditRequest(item, request, "动作与请求类型不一致");
+            }
+
+            if (item.Action == NodeEditAction.Rename)
+            {
+                var renameRequest = request as RenameNodeEditRequest;
+                if (renameRequest == null)
+                {
+                    return RejectMismatchedNodeEditRequest(item, request, "重命名需要 RenameNodeEditRequest");
+                }
+
+                string newName;
+                try
+                {
+                    newName = _dialogs.PromptNodeRename(node.Name);
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    ReportFailure("重命名输入失败", ex);
+                    return null;
+                }
+
+                if (newName == null)
+                {
+                    StatusMessage = "已取消重命名";
+                    AppendLog("已取消重命名节点：" + node.Name);
+                    return null;
+                }
+
+                request = renameRequest.WithNewName(newName);
+            }
+            else if (item.Action == NodeEditAction.Delete)
+            {
+                var deleteRequest = request as DeleteNodeEditRequest;
+                if (deleteRequest == null)
+                {
+                    return RejectMismatchedNodeEditRequest(item, request, "删除需要 DeleteNodeEditRequest");
+                }
+
+                NodeDeletePreview preview;
+                try
+                {
+                    preview = _nodeEditService.PreviewDelete(_session.Document, _selectedFlow.Flow, node.NodeId);
+                }
+                catch (NodeEditException ex)
+                {
+                    ReportNodeEditFailure(ex);
+                    RefreshDirtyState();
+                    return null;
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    ReportFailure("删除预览失败", ex);
+                    return null;
+                }
+
+                if (preview.HasImpact)
+                {
+                    bool confirmed;
+                    try
+                    {
+                        confirmed = _dialogs.ConfirmNodeDeleteImpact(BuildDeleteImpactPrompt(preview));
+                    }
+                    catch (Exception ex) when (IsRecoverable(ex))
+                    {
+                        ReportFailure("删除确认提示失败", ex);
+                        return null;
+                    }
+
+                    if (!confirmed)
+                    {
+                        StatusMessage = "已取消删除节点：" + node.Name;
+                        AppendLog("已取消删除节点：" + node.Name + "（存在 " + preview.AffectedReferences.Count + " 处引用影响未确认）");
+                        return null;
+                    }
+
+                    request = deleteRequest.WithImpactAcknowledged();
+                }
+            }
+
+            return ExecuteNodeEdit(node, request);
+        }
+
+        private NodeEditResult RejectMismatchedNodeEditRequest(NodeEditMenuItem item, NodeEditRequest request, string detail)
+        {
+            string message = "节点操作请求类型与菜单动作不一致：" + detail + "（动作 " + item.Action + "，请求类型 "
+                + (request != null ? request.GetType().Name : "null") + "）";
+            StatusMessage = "节点操作失败：" + message;
+            AppendLog("节点操作被拒绝 [" + NodeEditErrorCodes.UnsupportedRequest + "]：" + item.Label + "：" + message);
+            return null;
+        }
+
+        /// <summary>
+        /// 非交互执行强类型节点编辑请求并统一刷新画布、选中、参数浮窗与脏状态：服务保证失败零修改；
+        /// 成功返回强类型结果，失败/被拒绝返回 null（不抛出业务异常，错误以对话框与日志显式反馈）。
+        /// </summary>
+        public NodeEditResult ExecuteNodeEdit(FlowNodeViewModel node, NodeEditRequest request)
+        {
+            if (request == null)
+            {
+                return null;
+            }
+
+            if (!IsEditableNode(node))
+            {
+                StatusMessage = "当前工程不可编辑，未执行节点操作";
+                AppendLog("节点操作被拒绝：当前工程不可编辑或节点不在当前流程");
+                return null;
+            }
+
+            try
+            {
+                NodeEditResult result = _nodeEditService.Execute(_session.Document, _selectedFlow.Flow, request);
+                ApplyNodeEditResult(node, result);
+                return result;
+            }
+            catch (NodeEditException ex)
+            {
+                ReportNodeEditFailure(ex);
+                RefreshDirtyState();
+                return null;
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("节点操作失败", ex);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 把真实工作台工具卡拖入结果同步到视图模型：仅在当前流程已成功创建节点（Created）时追加节点视图模型，
+        /// 并统一刷新画布顺序、选中、参数浮窗、节点计数、脏状态与命令状态；未创建时返回 false 且不改变界面。
+        /// Created 结果表示创建服务已真实修改工程文档：即使流程不匹配或界面同步被跳过/中途异常，也会在 finally 刷新脏状态，
+        /// 绝不把已变更的文档误报为“未改”。
+        /// </summary>
+        public bool ApplyDroppedNode(ToolDropResult result)
+        {
+            if (result == null || !result.IsCreated || result.Node == null || result.Flow == null)
+            {
+                return false;
+            }
+
+            bool targetsCurrentSessionDocument = BelongsToCurrentDocument(result.Flow);
+            try
+            {
+                if (_session == null || _selectedFlow == null || !ReferenceEquals(_selectedFlow.Flow, result.Flow))
+                {
+                    return false;
+                }
+
+                if (_selectedFlow.Flow.Nodes == null || !_selectedFlow.Flow.Nodes.Contains(result.Node))
+                {
+                    return false;
+                }
+
+                if (_selectedFlow.Nodes.Any(item => ReferenceEquals(item.Node, result.Node)))
+                {
+                    return false;
+                }
+
+                VisionToolDescriptor descriptor = result.Descriptor;
+                if (descriptor == null)
+                {
+                    _descriptors.TryGetValue(result.Node.ToolTypeId ?? string.Empty, out descriptor);
+                }
+
+                StudioFlowTabViewModel tab = _selectedFlow;
+                var nodeViewModel = new FlowNodeViewModel(result.Node, descriptor, tab.Nodes.Count);
+                double x = result.NodeX;
+                double y = result.NodeY;
+                NodeLayoutEntry entry;
+                if (!string.IsNullOrEmpty(result.NodeId) && TryReadNodeLayout(_session.Document, tab.Flow.Name, result.NodeId, out entry))
+                {
+                    x = entry.X;
+                    y = entry.Y;
+                }
+
+                if (!IsFinite(x) || !IsFinite(y))
+                {
+                    x = StudioCanvasMetrics.DefaultNodeX;
+                    y = StudioCanvasMetrics.DefaultNodeY + nodeViewModel.Ordinal * StudioCanvasMetrics.DefaultNodeStepY;
+                }
+
+                nodeViewModel.X = Math.Max(0.0, x);
+                nodeViewModel.Y = Math.Max(0.0, y);
+
+                tab.Nodes.Add(nodeViewModel);
+                NotifyFlowNodeSetChanged(tab);
+                SelectNode(nodeViewModel);
+                RefreshDirtyState();
+                RefreshCommandStates();
+                StatusMessage = "已创建节点：" + nodeViewModel.Name + "（" + nodeViewModel.NodeIdDisplay + "）";
+                AppendLog("拖入创建节点：" + nodeViewModel.Name + "（" + nodeViewModel.NodeIdDisplay + "，工具 " + result.ToolTypeId
+                    + "）→ 流程「" + tab.Name + "」，位置 X=" + nodeViewModel.X.ToString("0.#", CultureInfo.InvariantCulture)
+                    + "，Y=" + nodeViewModel.Y.ToString("0.#", CultureInfo.InvariantCulture));
+                return true;
+            }
+            finally
+            {
+                if (targetsCurrentSessionDocument)
+                {
+                    // Created 已写入当前会话文档：无论画布同步成功、跳过还是中途异常，都按内核会话基线刷新脏状态。
+                    RefreshDirtyState();
+                }
+            }
+        }
+
+        private bool BelongsToCurrentDocument(ProjectFlow<JObject> flow)
+        {
+            if (flow == null || _session == null || _session.Document == null || _session.Document.Flows == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _session.Document.Flows.Count; i++)
+            {
+                if (ReferenceEquals(_session.Document.Flows[i], flow))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 工具卡拖入已创建节点（文档已被修改）但未能同步到当前画布界面（流程不匹配、已同步或同步异常）：
+        /// 显式记录失败、提示用户并刷新脏状态，绝不把已修改的文档误报为未修改。
+        /// </summary>
+        public void ReportDropSyncFailure(ToolDropResult result, Exception ex)
+        {
+            string nodeName = result != null && !string.IsNullOrWhiteSpace(result.NodeName) ? result.NodeName : "(未知节点)";
+            string nodeId = result != null ? result.NodeId : string.Empty;
+            string reason = ex != null ? ex.Message : "节点不属于当前选中流程或画布已包含该节点";
+            StatusMessage = "节点已创建但界面同步失败：" + nodeName + "（" + reason + "）";
+            AppendLog("拖入创建已修改工程文档，但界面同步失败 [" + ToolDropErrorCodes.UiSyncFailed + "]：节点 "
+                + nodeName + "（" + nodeId + "），" + reason + "；文档已变更，请以工程脏状态与保存结果为准");
+            RefreshDirtyState();
+            _dialogs.ShowError(
+                "节点已创建，但界面同步失败",
+                "节点「" + nodeName + "」（" + nodeId + "）已写入工程文档，但未能同步到当前画布：" + reason
+                    + "。文档已修改，请以工程脏状态与保存结果为准。");
+        }
+
+        /// <summary>工具卡拖入被校验拒绝（只读保护、未打开工程、非 v3 等）：只写状态栏与日志，绝不修改文档或脏状态。</summary>
+        public void ReportDropRejected(ToolDropResult result)
+        {
+            if (result == null)
+            {
+                return;
+            }
+
+            string message = string.IsNullOrWhiteSpace(result.ErrorMessage) ? "工具卡拖入被拒绝。" : result.ErrorMessage;
+            StatusMessage = "未能创建节点：" + message;
+            AppendLog("拖入创建被拒绝 [" + result.ErrorCode + "]：" + message);
+        }
+
+        /// <summary>工具卡拖拽被取消（Esc、画布外释放、丢失捕获等）：只写状态栏与日志，文档零修改；未超过阈值的点击不记录。</summary>
+        public void ReportDropCancelled(ToolDragCancelReason reason, string toolTypeId)
+        {
+            if (reason == ToolDragCancelReason.BelowThreshold)
+            {
+                return;
+            }
+
+            string reasonText;
+            switch (reason)
+            {
+                case ToolDragCancelReason.Escape:
+                    reasonText = "Esc";
+                    break;
+                case ToolDragCancelReason.OutsideCanvas:
+                    reasonText = "画布外释放";
+                    break;
+                case ToolDragCancelReason.LostMouseCapture:
+                    reasonText = "丢失鼠标捕获";
+                    break;
+                case ToolDragCancelReason.Aborted:
+                    reasonText = "拖拽中止";
+                    break;
+                default:
+                    reasonText = reason.ToString();
+                    break;
+            }
+
+            StatusMessage = "已取消创建节点（" + reasonText + "）";
+            AppendLog("已取消工具卡拖入（" + reasonText + "，工具 " + (toolTypeId ?? string.Empty) + "），未修改工程");
+        }
+
+        /// <summary>手动连线手势被界面取消（Esc、未落在目标节点等）：只写状态栏与日志，文档零修改。</summary>
+        public void ReportLinkCancelled(string reason)
+        {
+            string text = string.IsNullOrWhiteSpace(reason) ? "已取消手动连线" : reason;
+            StatusMessage = text;
+            AppendLog(text);
+        }
+
+        /// <summary>
+        /// 手动连线只读预检（供拖拽悬停/预览提示调用）：不修改文档、不弹窗；
+        /// 当前工程不可编辑（未打开或只读保护）或节点不属于当前流程时返回 null（界面按不可编辑/不可预检提示）；
+        /// 预检服务抛出异常或未返回结果时不再静默返回 null 伪装成只读保护，而是显式记录状态栏/日志并返回
+        /// <see cref="StudioLinkErrorCodes.PrecheckFailed"/> 拒绝结果，让画布显示“预检失败：…”。高频拖拽移动按失败内容节流记录。
+        /// </summary>
+        public StudioLinkPrecheckResult PreviewLinkNodes(FlowNodeViewModel fromNode, FlowNodeViewModel toNode)
+        {
+            if (!IsEditableNode(fromNode) || toNode == null || _selectedFlow == null || !_selectedFlow.Nodes.Contains(toNode))
+            {
+                _lastLinkPreviewFailure = null;
+                return null;
+            }
+
+            StudioLinkPrecheckResult precheck;
+            try
+            {
+                precheck = _linkEditService.Precheck(_session.Document, _selectedFlow.Flow, fromNode.NodeId, toNode.NodeId);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                string failure = "手动连线预检失败：" + ex.GetType().Name + "：" + ex.Message;
+                ReportLinkPreviewFailure(failure);
+                return StudioLinkPrecheckResult.Rejected(StudioLinkErrorCodes.PrecheckFailed, failure);
+            }
+
+            if (precheck == null)
+            {
+                string failure = "手动连线预检失败：预检服务未返回结果";
+                ReportLinkPreviewFailure(failure);
+                return StudioLinkPrecheckResult.Rejected(StudioLinkErrorCodes.PrecheckFailed, failure);
+            }
+
+            _lastLinkPreviewFailure = null;
+            return precheck;
+        }
+
+        private void ReportLinkPreviewFailure(string failure)
+        {
+            // 拖拽悬停 MouseMove 高频调用预检：相同失败只写一次状态栏/日志避免刷屏；失败内容变化或恢复后再次记录。
+            if (string.Equals(_lastLinkPreviewFailure, failure, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lastLinkPreviewFailure = failure;
+            StatusMessage = failure;
+            AppendLog(failure);
+        }
+
+        /// <summary>
+        /// 交互式手动连线（源节点 → 目标节点）：只读预检 → 目标已相邻则无操作返回 → 若会改变执行顺序则明确提示变化并允许取消
+        /// → 用户确认后原子应用并按新顺序刷新画布/选中/浮窗/脏状态。拒绝、取消或失败均不修改文档；不自动绑定参数、不模拟断线。
+        /// </summary>
+        public StudioLinkRequestOutcome RequestLinkNodes(FlowNodeViewModel fromNode, FlowNodeViewModel toNode)
+        {
+            if (_selectedFlow == null || fromNode == null || toNode == null
+                || !_selectedFlow.Nodes.Contains(fromNode) || !_selectedFlow.Nodes.Contains(toNode))
+            {
+                return StudioLinkRequestOutcome.Blocked;
+            }
+
+            if (!CanEdit || _session == null)
+            {
+                StatusMessage = IsReadOnlyProtected ? "当前工程处于只读保护，无法建立连线" : "当前未打开可编辑工程，无法建立连线";
+                AppendLog("手动连线被拒绝：" + StatusMessage);
+                return StudioLinkRequestOutcome.Blocked;
+            }
+
+            StudioLinkPrecheckResult precheck;
+            try
+            {
+                precheck = _linkEditService.Precheck(_session.Document, _selectedFlow.Flow, fromNode.NodeId, toNode.NodeId);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("手动连线预检失败", ex);
+                return StudioLinkRequestOutcome.Failed;
+            }
+
+            if (precheck == null)
+            {
+                StatusMessage = "手动连线预检未返回结果";
+                AppendLog("手动连线预检失败：服务未返回结果");
+                return StudioLinkRequestOutcome.Failed;
+            }
+
+            if (!precheck.CanApply)
+            {
+                string detail = BuildLinkRejectedMessage(precheck);
+                StatusMessage = "无法连线：" + precheck.ErrorMessage;
+                AppendLog("手动连线被拒绝 [" + precheck.ErrorCode + "]：" + precheck.ErrorMessage);
+                _dialogs.ShowError("无法建立连线", detail);
+                return StudioLinkRequestOutcome.Rejected;
+            }
+
+            StudioLinkPlan plan = precheck.Plan;
+            if (plan == null)
+            {
+                StatusMessage = "手动连线预检未返回计划";
+                AppendLog("手动连线预检失败：允许但缺少计划");
+                return StudioLinkRequestOutcome.Failed;
+            }
+
+            if (plan.IsNoOp)
+            {
+                StatusMessage = "「" + plan.FromNodeName + "」与「" + plan.ToNodeName + "」已相邻，无需调整执行顺序";
+                AppendLog("手动连线无需调整：" + plan.FromNodeName + "（" + plan.FromNodeId + "）→ " + plan.ToNodeName + "（" + plan.ToNodeId + "）已相邻");
+                return StudioLinkRequestOutcome.NoOp;
+            }
+
+            if (!_dialogs.ConfirmLinkOrderChange(BuildLinkOrderChangePrompt(_selectedFlow.Flow, plan)))
+            {
+                StatusMessage = "已取消手动连线，执行顺序保持不变";
+                AppendLog("已取消手动连线：" + plan.FromNodeName + " → " + plan.ToNodeName + "（用户取消顺序调整，流程保持不变）");
+                return StudioLinkRequestOutcome.Cancelled;
+            }
+
+            StudioLinkPlan applied;
+            try
+            {
+                applied = _linkEditService.Apply(_session.Document, _selectedFlow.Flow, fromNode.NodeId, toNode.NodeId);
+            }
+            catch (StudioLinkEditException ex)
+            {
+                string detail = ex.Message + (string.IsNullOrEmpty(ex.ErrorCode) ? string.Empty : "\n错误码：" + ex.ErrorCode);
+                StatusMessage = "应用连线顺序调整失败：" + ex.Message;
+                AppendLog("手动连线应用失败 [" + ex.ErrorCode + "]：" + ex.Message);
+                _dialogs.ShowError("手动连线失败", detail);
+                RefreshDirtyState();
+                return StudioLinkRequestOutcome.Failed;
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("应用手动连线失败", ex);
+                return StudioLinkRequestOutcome.Failed;
+            }
+
+            if (applied == null)
+            {
+                StatusMessage = "手动连线未返回应用结果";
+                AppendLog("手动连线应用失败：服务未返回计划");
+                RefreshDirtyState();
+                return StudioLinkRequestOutcome.Failed;
+            }
+
+            SyncCanvasNodeOrder(_selectedFlow);
+            RefreshDirtyState();
+            RefreshCommandStates();
+            RaiseSelectionProperties();
+            string afterText = FormatSiblingNames(_selectedFlow.Flow, applied.SiblingIdsAfter);
+            StatusMessage = "已调整执行顺序：" + afterText;
+            AppendLog("手动连线调整执行顺序：" + applied.FromNodeName + " → " + applied.ToNodeName + "（新顺序：" + afterText + "）");
+            return StudioLinkRequestOutcome.Applied;
+        }
+
+        private bool IsEditableNode(FlowNodeViewModel node)
+        {
+            return CanEdit && node != null && _selectedFlow != null && _selectedFlow.Nodes.Contains(node);
+        }
+
+        private FlowNodeViewModel CreateNodeViewModel(StudioProjectSessionData data, StudioFlowTabViewModel tab, ProjectNode node, int ordinal)
+        {
+            VisionToolDescriptor descriptor;
+            _descriptors.TryGetValue(node.ToolTypeId ?? string.Empty, out descriptor);
+            var nodeViewModel = new FlowNodeViewModel(node, descriptor, ordinal);
+            double x = StudioCanvasMetrics.DefaultNodeX;
+            double y = StudioCanvasMetrics.DefaultNodeY + ordinal * StudioCanvasMetrics.DefaultNodeStepY;
+            NodeLayoutEntry entry;
+            if (!string.IsNullOrEmpty(node.Id) && TryReadNodeLayout(data.Document, tab.Flow.Name, node.Id, out entry))
+            {
+                x = entry.X;
+                y = entry.Y;
+            }
+
+            nodeViewModel.X = x;
+            nodeViewModel.Y = y;
+            return nodeViewModel;
+        }
+
+        private static FlowNodeViewModel ResolveNodeViewModel(StudioFlowTabViewModel tab, string nodeId)
+        {
+            if (tab == null || string.IsNullOrEmpty(nodeId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < tab.Nodes.Count; i++)
+            {
+                if (string.Equals(tab.Nodes[i].NodeId, nodeId, StringComparison.Ordinal))
+                {
+                    return tab.Nodes[i];
+                }
+            }
+
+            return null;
+        }
+
+        private void NotifyFlowNodeSetChanged(StudioFlowTabViewModel tab)
+        {
+            if (tab != null)
+            {
+                for (int i = 0; i < tab.Nodes.Count; i++)
+                {
+                    tab.Nodes[i].SetOrdinal(i);
+                }
+
+                tab.NotifyNodeCountChanged();
+            }
+
+            OnPropertyChanged(nameof(FlowMetaText));
+            OnPropertyChanged(nameof(ShowEmptyFlowHint));
+        }
+
+        private void RefreshParameterPopupForNode(FlowNodeViewModel node, bool rebuildContent)
+        {
+            if (!_isParameterPopupVisible || _parameterPopupNode == null || node == null || !ReferenceEquals(_parameterPopupNode, node))
+            {
+                return;
+            }
+
+            if (rebuildContent)
+            {
+                RebuildParameterPopupContent(node);
+            }
+
+            RaiseParameterPopupProperties();
+        }
+
+        private void ApplyNodeEditResult(FlowNodeViewModel node, NodeEditResult result)
+        {
+            StudioFlowTabViewModel tab = _selectedFlow;
+            if (result == null || tab == null)
+            {
+                return;
+            }
+
+            switch (result.Action)
+            {
+                case NodeEditAction.Copy:
+                {
+                    var copy = (NodeCopyEditResult)result;
+                    if (copy.Node != null && tab.Flow.Nodes != null && tab.Flow.Nodes.Contains(copy.Node)
+                        && !tab.Nodes.Any(item => ReferenceEquals(item.Node, copy.Node)))
+                    {
+                        FlowNodeViewModel added = CreateNodeViewModel(_session, tab, copy.Node, tab.Nodes.Count);
+                        tab.Nodes.Add(added);
+                        NotifyFlowNodeSetChanged(tab);
+                        SelectNode(added);
+                    }
+
+                    StatusMessage = "已复制节点：" + copy.NodeName + " → " + copy.NewNodeName + "（" + copy.NewNodeId + "）";
+                    AppendLog("已复制节点：" + copy.NodeName + "（" + copy.NodeId + "）→ " + copy.NewNodeName + "（" + copy.NewNodeId + "）");
+                    break;
+                }
+
+                case NodeEditAction.Rename:
+                {
+                    var rename = (NodeRenameEditResult)result;
+                    FlowNodeViewModel target = ResolveNodeViewModel(tab, rename.NodeId) ?? node;
+                    target.RefreshFromNode();
+                    RefreshParameterPopupForNode(target, false);
+                    StatusMessage = rename.Changed ? "已重命名节点：" + rename.OldName + " → " + rename.NewName : "节点显示名未变化：" + rename.NewName;
+                    AppendLog(rename.Changed
+                        ? "已重命名节点：" + rename.OldName + " → " + rename.NewName + "（ID 保持 " + rename.NodeId + "）"
+                        : "重命名未产生变化：" + rename.NewName);
+                    break;
+                }
+
+                case NodeEditAction.SetEnabled:
+                {
+                    var enabled = (NodeEnabledEditResult)result;
+                    FlowNodeViewModel target = ResolveNodeViewModel(tab, enabled.NodeId) ?? node;
+                    target.RefreshFromNode();
+                    RefreshParameterPopupForNode(target, false);
+                    string actionText = enabled.IsEnabled ? "已启用节点：" : "已禁用节点：";
+                    StatusMessage = enabled.Changed ? actionText + enabled.NodeName : "节点启用状态未变化：" + enabled.NodeName + "（" + enabled.StatusText + "）";
+                    AppendLog(enabled.Changed ? actionText + enabled.NodeName + "（" + enabled.NodeId + "）" : "节点启用状态未变化：" + enabled.NodeName);
+                    break;
+                }
+
+                case NodeEditAction.CopyParameters:
+                {
+                    var copyParameters = (NodeCopyParametersEditResult)result;
+                    _parameterClipboard = copyParameters.Clipboard ?? NodeParameterClipboard.Empty;
+                    StatusMessage = "已复制参数：" + copyParameters.NodeName;
+                    AppendLog("已复制节点参数：" + copyParameters.NodeName + "（" + copyParameters.NodeId + "，工具 " + _parameterClipboard.ToolTypeId + "）");
+                    break;
+                }
+
+                case NodeEditAction.PasteParameters:
+                {
+                    var paste = (NodePasteParametersEditResult)result;
+                    FlowNodeViewModel target = ResolveNodeViewModel(tab, paste.NodeId) ?? node;
+                    target.RefreshFromNode();
+                    RefreshParameterPopupForNode(target, true);
+                    StatusMessage = paste.Changed ? "已粘贴参数：" + paste.SourceNodeName + " → " + paste.NodeName : "参数与来源一致，未产生变化：" + paste.NodeName;
+                    AppendLog(paste.Changed
+                        ? "已粘贴节点参数：" + paste.SourceNodeName + " → " + paste.NodeName + "（工具 " + paste.ToolTypeId + "）"
+                        : "粘贴参数未产生变化：" + paste.NodeName);
+                    break;
+                }
+
+                case NodeEditAction.Delete:
+                {
+                    var delete = (NodeDeleteEditResult)result;
+                    FlowNodeViewModel target = ResolveNodeViewModel(tab, delete.NodeId) ?? node;
+                    bool wasSelected = ReferenceEquals(_selectedNode, target);
+                    bool popupTargetsDeleted = _isParameterPopupVisible && _parameterPopupNode != null && ReferenceEquals(_parameterPopupNode, target);
+                    if (popupTargetsDeleted)
+                    {
+                        CloseParameterPopupInternal();
+                    }
+
+                    if (tab.Nodes.Remove(target))
+                    {
+                        NotifyFlowNodeSetChanged(tab);
+                    }
+
+                    if (wasSelected || _selectedNode == null)
+                    {
+                        SelectNodeInternal(null);
+                    }
+
+                    StatusMessage = "已删除节点：" + delete.NodeName + "（移除 " + delete.RemovedNodeIds.Count + " 个节点，清理布局 " + delete.RemovedLayoutNodes.Count + " 项）";
+                    AppendLog("已删除节点：" + delete.NodeName + "（" + delete.NodeId + "），移除 " + delete.RemovedNodeIds.Count
+                        + " 个节点 ID，清理布局 " + delete.RemovedLayoutNodes.Count + " 项"
+                        + (delete.AffectedReferences.Count > 0 ? "；仍有 " + delete.AffectedReferences.Count + " 处引用保持原样（悬空引用将显式失败）" : string.Empty));
+                    break;
+                }
+            }
+
+            RefreshDirtyState();
+            RefreshCommandStates();
+            OnPropertyChanged(nameof(FlowMetaText));
+            OnPropertyChanged(nameof(ShowEmptyFlowHint));
+            RaiseSelectionProperties();
+            if (_selectedNode != null)
+            {
+                RebuildSelectedNodePanels(_selectedNode);
+            }
+        }
+
+        private void ReportNodeEditFailure(NodeEditException ex)
+        {
+            string detail = ex.Message + (string.IsNullOrEmpty(ex.ErrorCode) ? string.Empty : "\n错误码：" + ex.ErrorCode);
+            StatusMessage = "节点操作失败：" + ex.Message;
+            AppendLog("节点操作失败 [" + ex.ErrorCode + "]：" + ex.Message);
+            _dialogs.ShowError("节点操作失败", detail);
+        }
+
+        private void SyncCanvasNodeOrder(StudioFlowTabViewModel tab)
+        {
+            if (tab == null || _session == null)
+            {
+                return;
+            }
+
+            List<ProjectNode> flowNodes = tab.Flow.Nodes ?? new List<ProjectNode>();
+            var desired = new List<FlowNodeViewModel>();
+            for (int i = 0; i < flowNodes.Count; i++)
+            {
+                for (int j = 0; j < tab.Nodes.Count; j++)
+                {
+                    if (ReferenceEquals(tab.Nodes[j].Node, flowNodes[i]))
+                    {
+                        desired.Add(tab.Nodes[j]);
+                        break;
+                    }
+                }
+            }
+
+            // 仅原位移动既有视图模型实例（不替换集合、不重建对象），确保画布绑定与 FlowEdgeLayer 订阅保持有效。
+            for (int i = 0; i < desired.Count; i++)
+            {
+                int currentIndex = tab.Nodes.IndexOf(desired[i]);
+                if (currentIndex >= 0 && currentIndex != i)
+                {
+                    tab.Nodes.Move(currentIndex, i);
+                }
+            }
+
+            NotifyFlowNodeSetChanged(tab);
+        }
+
+        private static string FormatSiblingNames(ProjectFlow<JObject> flow, IReadOnlyList<string> siblingIds)
+        {
+            if (siblingIds == null || siblingIds.Count == 0)
+            {
+                return "（无）";
+            }
+
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (flow != null && flow.Nodes != null)
+            {
+                foreach (ProjectNode item in FlowNodeIdentity.WalkNodes(flow.Nodes))
+                {
+                    if (item != null && !string.IsNullOrEmpty(item.Id))
+                    {
+                        names[item.Id] = string.IsNullOrEmpty(item.Name) ? item.Id : item.Name;
+                    }
+                }
+            }
+
+            var parts = new List<string>(siblingIds.Count);
+            for (int i = 0; i < siblingIds.Count; i++)
+            {
+                string id = siblingIds[i] ?? string.Empty;
+                string name;
+                parts.Add(names.TryGetValue(id, out name) ? name : id);
+            }
+
+            return string.Join(" → ", parts);
+        }
+
+        private static string BuildLinkOrderChangePrompt(ProjectFlow<JObject> flow, StudioLinkPlan plan)
+        {
+            var builder = new StringBuilder();
+            builder.Append("手动连线「").Append(plan.FromNodeName).Append(" → ").Append(plan.ToNodeName).Append("」会改变流程的执行顺序。");
+            builder.AppendLine();
+            builder.Append("当前顺序：").Append(FormatSiblingNames(flow, plan.SiblingIdsBefore));
+            builder.AppendLine();
+            builder.Append("调整后顺序：").Append(FormatSiblingNames(flow, plan.SiblingIdsAfter));
+            builder.AppendLine();
+            builder.Append("说明：目标节点「").Append(plan.ToNodeName).Append("」将移动到源节点「").Append(plan.FromNodeName)
+                .Append("」正后方，两节点之间原有相邻节点的执行次序随之改变；仅调整执行顺序，不修改任何节点参数，也不会自动绑定数据链接。");
+            builder.AppendLine();
+            builder.Append("是否应用此次顺序调整？（选择“取消”保持原顺序不变）");
+            return builder.ToString();
+        }
+
+        private static string BuildLinkRejectedMessage(StudioLinkPrecheckResult precheck)
+        {
+            var builder = new StringBuilder();
+            builder.Append(string.IsNullOrWhiteSpace(precheck.ErrorMessage) ? "该连线不被允许。" : precheck.ErrorMessage);
+            for (int i = 0; i < precheck.Conflicts.Count; i++)
+            {
+                StudioLinkDependencyConflict conflict = precheck.Conflicts[i];
+                builder.AppendLine();
+                builder.Append("· 消费节点「").Append(conflict.ConsumerNodeName).Append("」（").Append(conflict.ConsumerNodeId)
+                    .Append("）在 ").Append(conflict.ParameterPath).Append(" 中引用生产者「").Append(conflict.ProducerNodeName)
+                    .Append("」（").Append(conflict.ProducerNodeId).Append("），调整后会先于生产者执行。");
+            }
+
+            return builder.ToString();
+        }
+
+        private static string BuildDeleteImpactPrompt(NodeDeletePreview preview)
+        {
+            var builder = new StringBuilder();
+            builder.Append("删除节点「").Append(preview.NodeName).Append("」（").Append(preview.NodeId).Append("）将移除 ")
+                .Append(preview.RemovedNodeIds.Count).Append(" 个节点（含嵌套子树）并清理 ")
+                .Append(preview.RemovedLayoutNodeIds.Count).Append(" 个布局条目。");
+            builder.AppendLine();
+            builder.Append("以下 ").Append(preview.AffectedReferences.Count)
+                .Append(" 处引用仍指向被删节点，删除后保持原样（悬空引用会在绑定/运行时显式失败，不会静默改写）：");
+            int maxLines = Math.Min(preview.AffectedReferences.Count, 8);
+            for (int i = 0; i < maxLines; i++)
+            {
+                NodeReferenceOccurrence item = preview.AffectedReferences[i];
+                builder.AppendLine();
+                builder.Append("· 「").Append(item.SourceNodeName).Append("」（").Append(item.SourceNodeId).Append("）")
+                    .Append(item.ParameterPath).Append("：").Append(item.RawReference);
+            }
+
+            if (preview.AffectedReferences.Count > maxLines)
+            {
+                builder.AppendLine();
+                builder.Append("…另有 ").Append(preview.AffectedReferences.Count - maxLines).Append(" 处引用未逐条列出。");
+            }
+
+            builder.AppendLine();
+            builder.Append("确认删除？");
+            return builder.ToString();
+        }
+
+        #endregion
+
         #region 状态刷新与日志
 
         private void RefreshDirtyState()
@@ -1488,7 +2341,8 @@ namespace Veyora.Studio.Wpf.ViewModels
             _logHistory.Add(line);
         }
 
-        private bool ReportFailure(string context, Exception ex)
+        /// <summary>显式记录失败（状态栏/日志/对话框）并刷新脏状态，供本类与主窗口输入事件入口兜底复用；返回 true 表示已处理。</summary>
+        internal bool ReportFailure(string context, Exception ex)
         {
             bool isCancelled = ex is OperationCanceledException;
             string title = isCancelled ? context + "（已取消）" : context;

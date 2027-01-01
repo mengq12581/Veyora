@@ -1,0 +1,85 @@
+<Window x:Class="Veyora.Studio.Wpf.Views.StudioConfirmDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Veyora.Studio.Wpf.Controls"
+        Title="Veyora Vision"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        SizeToContent="WidthAndHeight"
+        FontFamily="Microsoft YaHei UI"
+        FontSize="12">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/StudioTheme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Border Width="540"
+          Margin="14"
+          Background="{StaticResource Studio.Brush.PopupBg}"
+          BorderBrush="{StaticResource Studio.Brush.LineStrong}"
+          BorderThickness="1"
+          CornerRadius="9">
+    <Border.Effect>
+      <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.55" Color="#000000" />
+    </Border.Effect>
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <Border Grid.Row="0"
+              Background="{StaticResource Studio.Brush.PopupHead}"
+              BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+              BorderThickness="0,0,0,1"
+              CornerRadius="9,9,0,0"
+              Padding="12,10"
+              MouseLeftButtonDown="OnHeaderMouseLeftButtonDown">
+        <StackPanel Orientation="Horizontal">
+          <controls:StudioIcon IconKey="Info" Width="16" Height="16" Foreground="{StaticResource Studio.Brush.Accent2}" VerticalAlignment="Center" />
+          <TextBlock x:Name="TitleText"
+                     Margin="8,0,0,0"
+                     FontSize="13"
+                     FontWeight="Bold"
+                     Foreground="{StaticResource Studio.Brush.White}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock x:Name="MessageText"
+                 Grid.Row="1"
+                 Margin="14,12,14,14"
+                 FontSize="12"
+                 LineHeight="19"
+                 Foreground="{StaticResource Studio.Brush.Text}"
+                 TextWrapping="Wrap" />
+
+      <Border Grid.Row="2"
+              Background="{StaticResource Studio.Brush.PopupHead}"
+              BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="0,0,9,9"
+              Padding="10,9">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="CancelButton"
+                  Content="取消"
+                  Style="{StaticResource Studio.DialogButtonStyle}"
+                  Click="OnCancelClick" />
+          <Button x:Name="ConfirmButton"
+                  Content="确定"
+                  Margin="8,0,0,0"
+                  Style="{StaticResource Studio.DialogPrimaryButtonStyle}"
+                  Click="OnConfirmClick" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

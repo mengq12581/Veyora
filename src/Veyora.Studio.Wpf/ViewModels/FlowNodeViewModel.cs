@@ -33,8 +33,8 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <summary>底层项目节点（真实参数与启用状态来源）。</summary>
         public ProjectNode Node { get; }
 
-        /// <summary>在当前流程顶层节点列表中的序号。</summary>
-        public int Ordinal { get; }
+        /// <summary>在当前流程顶层节点列表中的序号（复制/删除/重排后由主视图模型同步）。</summary>
+        public int Ordinal { get; private set; }
 
         /// <summary>工具描述；未注册扩展工具（如 6418 ScrewResult）为 null。</summary>
         public VisionToolDescriptor Descriptor { get; }
@@ -103,6 +103,33 @@ namespace Veyora.Studio.Wpf.ViewModels
         {
             get => _isSelected;
             set => SetProperty(ref _isSelected, value);
+        }
+
+        /// <summary>更新节点在当前流程顶层列表中的序号（重排/删除/复制后由主视图模型调用）。</summary>
+        public void SetOrdinal(int ordinal)
+        {
+            if (Ordinal == ordinal)
+            {
+                return;
+            }
+
+            Ordinal = ordinal;
+            OnPropertyChanged(nameof(Ordinal));
+        }
+
+        /// <summary>
+        /// 底层 <see cref="ProjectNode"/> 被节点编辑服务原地修改（改名、禁用/启用、粘贴参数）后，
+        /// 通知所有由节点字段派生的只读绑定属性刷新；节点对象与视图模型实例保持不变，避免打断画布订阅。
+        /// </summary>
+        public void RefreshFromNode()
+        {
+            OnPropertyChanged(nameof(NodeId));
+            OnPropertyChanged(nameof(NodeIdDisplay));
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(IsEnabled));
+            OnPropertyChanged(nameof(StatusText));
+            OnPropertyChanged(nameof(TypeAndIdText));
+            OnPropertyChanged(nameof(Parameters));
         }
 
         private static readonly IReadOnlyList<PortDescriptor> EmptyPorts = new List<PortDescriptor>();
