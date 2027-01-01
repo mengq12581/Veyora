@@ -2,7 +2,7 @@
 
 - 状态：已接受（Accepted）
 - 日期：2026-12-30
-- 关联：[AGENTS.md](../../AGENTS.md)、[路线图与阶段验收标准](../00-路线图与阶段验收标准.md)、[ADR-002](ADR-002-clean-core-and-flow-engine.md)、[ADR-006](ADR-006-offline-migrator.md)、[GLOSSARY.md](../../GLOSSARY.md)
+- 关联：[AGENTS.md](../../AGENTS.md)、[路线图与阶段验收标准](../00-路线图与阶段验收标准.md)、[ADR-002](ADR-002-clean-core-and-flow-engine.md)、[ADR-006](ADR-006-offline-migrator.md)、[ADR-010](ADR-010-vy-package-and-legacy-conversion.md)（`.VY` 外层工程包与旧工程转换，补充说明见文末）、[GLOSSARY.md](../../GLOSSARY.md)
 
 老 `.RV` 用 `.NET BinaryFormatter` 直接序列化运行时对象图（连 `ObjBase.Icon` 等 WinForms 资源一起保存），任何类名或命名空间整理都会导致反序列化失败，且不可 Git diff、带有官方标记的反序列化安全风险。Veyora 因此以带 `schemaVersion` 的纯文本 JSON `.rvproj.json` 作为唯一工程持久化格式，并保留只读的 `LegacyRvMigrator` 一次性迁移既有 5 份 `.RV`。
 
@@ -33,3 +33,4 @@
 - Schema 成为显式契约：修改字段或语义必须同步调整 `schemaVersion`、读取迁移逻辑与回归测试，并在 [`docs/05-开发进度日志.md`](../05-开发进度日志.md) 记录。
 - 旧 `.RV` 必须先经 `LegacyRvMigrator` 转换一次后新版才能打开；老仓 `E:\jst\6418` 保持只读，迁移只从只读副本读取（工具边界与可信输入要求见 [ADR-006](ADR-006-offline-migrator.md)）。
 - 模型资产与工程正文分离，可独立版本管理；分发工程时须连同 `models/` 目录一并交付。
+- 2027-01-02 补充（不修改本 ADR 原有决策与版本契约）：[ADR-010](ADR-010-vy-package-and-legacy-conversion.md) 在 `.rvproj.json` 版本化 JSON 之上增加 `.VY` 单文件工程包作为工程交付/交换的外层封装（包内 `project.rvproj.json` 仍是本 ADR 的版本化 JSON，不另立工程 schema 版本），并规定旧工程转换入口、运行清单/生产图片保持外置输入与 Studio 无扩展只读边界；旧 `.RV` 仍只经 `LegacyRvMigrator` 离线只读迁移。

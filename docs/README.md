@@ -6,9 +6,9 @@
 
 | 文档 | 内容 | 最近更新 |
 | --- | --- | --- |
-| [00-路线图与阶段验收标准.md](00-路线图与阶段验收标准.md) | 阶段划分、B-0～B-4 门禁、验收标准与门禁变更管理 | 2027-01-01 |
-| [05-开发进度日志.md](05-开发进度日志.md) | 开发进度追加日志（目标、完成内容、决策、依据、验证、遗留） | 2027-01-01 |
-| [07-当前行为说明.md](07-当前行为说明.md) | 当前软件行为与现场入口说明（Studio 仍为预览空壳，B-1 未开始） | 2027-01-01 |
+| [00-路线图与阶段验收标准.md](00-路线图与阶段验收标准.md) | 阶段划分、B-0～B-4 门禁、验收标准与门禁变更管理；含 B-1b 首批工作台、`.VY` 单文件工程包与旧工程转换入口实施记录 | 2027-01-02 |
+| [05-开发进度日志.md](05-开发进度日志.md) | 开发进度追加日志（目标、完成内容、决策、依据、验证、遗留）；末条为 B-1b 收尾提交 | 2027-01-02 |
+| [07-当前行为说明.md](07-当前行为说明.md) | 当前软件行为与现场入口说明（B-1b：`.VY` 单文件包、Studio 首批工作台只读保护边界、转换工具、外置输入与独立测试入口） | 2027-01-02 |
 | [08-Studio交互设计基准.md](08-Studio交互设计基准.md) | Studio B-1 / B-2 独立纯文字交互设计基准：15 张实机图主线、证据五类、稳定编号、B1/B2 基准项、动作反馈 AF、验收清单 AC、待核实 TBD 与首期范围边界；不含实机图、个人路径或手册素材 | 2027-01-01 |
 
 ## 架构决策记录（ADR）
@@ -17,13 +17,14 @@
 | --- | --- |
 | [ADR-001-wpf-halcon-canvas.md](adr/ADR-001-wpf-halcon-canvas.md) | WPF + HALCON 画布（已被 ADR-007 修订） |
 | [ADR-002-clean-core-and-flow-engine.md](adr/ADR-002-clean-core-and-flow-engine.md) | 纯净内核与流程引擎 |
-| [ADR-003-json-project-format.md](adr/ADR-003-json-project-format.md) | JSON 工程格式与离线迁移 |
+| [ADR-003-json-project-format.md](adr/ADR-003-json-project-format.md) | JSON 工程格式与离线迁移（2027-01-02 补充关联 ADR-010） |
 | [ADR-004-plugin-scope-tier1.md](adr/ADR-004-plugin-scope-tier1.md) | 插件范围（档位 1）与首期工具边界 |
 | [ADR-005-native-wpf-theme-and-dual-repo.md](adr/ADR-005-native-wpf-theme-and-dual-repo.md) | 原生 WPF 主题与双仓库约定 |
 | [ADR-006-offline-migrator.md](adr/ADR-006-offline-migrator.md) | 离线迁移器边界 |
 | [ADR-007-pure-wpf-canvas-without-hcanvas.md](adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) | 纯 WPF 画布（修订 ADR-001） |
 | [ADR-008-platform-seam-and-open-tool-contracts.md](adr/ADR-008-platform-seam-and-open-tool-contracts.md) | 平台 Seam 解耦与开放工具契约 |
 | [ADR-009-node-identity-and-studio-layout.md](adr/ADR-009-node-identity-and-studio-layout.md) | 节点永久 ID、引用迁移与 Studio 布局/视口数据边界（Pre-B1） |
+| [ADR-010-vy-package-and-legacy-conversion.md](adr/ADR-010-vy-package-and-legacy-conversion.md) | `.VY` 单文件工程包、6418 旧工程转换入口与 Studio 无扩展只读边界（B-1b，已批准） |
 
 ## 相关入口
 

@@ -2,18 +2,38 @@
 
 Veyora 是 6418 螺丝锁付视觉检测软件的纯 WPF 深度重构项目。本词汇表统一团队与 Agent 在工程、流程、视觉画布与 6418 业务域中的用词：同一概念只使用这里的首选术语及对应英文名，定义中加粗的词条表示本表内的其他术语。
 
-> 日期：2026-12-30
+> 日期：2026-12-30（最近更新：2027-01-02，补充 `.VY` 工程包相关术语）
 
 ## Language
 
 ### 工程与持久化
 
 **工程文档（Project）**:
-以带整数 `schemaVersion` 的纯文本 JSON 保存的 `.rvproj.json` 文件，是 Veyora 唯一的工程持久化格式，包含**流程树**、算子参数、多产品**产品配方**、标定引用与相机逻辑配置。
+以带整数 `schemaVersion` 的纯文本 JSON 保存的 `.rvproj.json` 文件，是 Veyora 唯一的工程持久化格式，包含**流程树**、算子参数、多产品**产品配方**、标定引用与相机逻辑配置；可单独保存，也可作为 **`.VY` 单文件工程包** 内的 `project.rvproj.json` 载荷。
 _Avoid_: 方案文件、配置文件、`.RV` 文件
 
+**`.VY` 单文件工程包（.VY Project Package）**:
+以标准 ZIP 单文件封装 `vy-manifest.json`、**工程文档** `project.rvproj.json` 与被引用资源（`models/`、`calibrations/`）的工程交付/交换单位；包内仍是**工程文档**的版本化 JSON，`.VY` 不另立工程 schema 版本，只按引用收集资源。
+_Avoid_: 方案包、压缩包工程、新工程格式
+
+**工程包清单（vy-manifest.json）**:
+**`.VY` 单文件工程包**根条目的外层版本清单（`formatVersion = 1`、`kind = "veyora-vy"`），记录工程摘要与被引用资源路径、角色、大小与 SHA-256。
+_Avoid_: 配置文件、索引文件
+
+**外置输入（External Runtime Inputs）**:
+6418 运行清单 `.tsv` 与生产图片等按轮变化、体积大的输入，属于运行输入而非工程资产，不打进**`.VY` 单文件工程包**，由产线界面「选择清单」指定。
+_Avoid_: 工程资源、内置清单
+
+**只读保护（Read-Only Protection）**:
+Studio 未安装 6418 扩展时打开含未识别工具（如 `ScrewResult`）、非空工站数据、`studio.layout` 外未知顶层扩展键或无法重新收集的随包资源的工程所进入的保护状态（`PROJECT_READ_ONLY_PROTECTED`）：禁止升级、编辑与保存，仅允许查看并显示原因。
+_Avoid_: 锁定模式、损坏提示
+
+**转换工具（Convert-6418Project）**:
+`tools/Convert-6418Project.cmd/.ps1`，把 6418 旧 `*.rvproj.json` 在内存升级 v3 后另存为**`.VY` 单文件工程包**的工具脚本；仅 PowerShell 7、复用已编译 Release 受信任程序集、拒绝 `.RV`，系统对话框属工具脚本而非 WPF 产品。
+_Avoid_: 导入向导、升级程序
+
 **旧工程文件（Legacy `.RV`）**:
-老仓库 `E:\jst\6418` 用 `BinaryFormatter` 序列化运行时对象图生成的历史工程文件，只可经**旧工程迁移器**只读转换为**工程文档**。
+老仓库 `E:\jst\6418` 用 `BinaryFormatter` 序列化运行时对象图生成的历史工程文件，只可经**旧工程迁移器**只读转换为**工程文档**；运行时、Studio、产线与**转换工具**均拒绝直接打开 `.RV`。
 _Avoid_: 旧方案、老配置
 
 **旧工程迁移器（LegacyRvMigrator）**:

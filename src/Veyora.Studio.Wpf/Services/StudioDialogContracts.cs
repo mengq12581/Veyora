@@ -1,0 +1,37 @@
+namespace Veyora.Studio.Wpf.Services
+{
+    /// <summary>有未保存改动时的三选提示结果（对应“保存 / 不保存 / 取消”）。</summary>
+    public enum StudioSaveChangesChoice
+    {
+        /// <summary>先保存当前工程，再继续原操作。</summary>
+        Save = 0,
+
+        /// <summary>放弃当前未保存改动，继续原操作。</summary>
+        DontSave = 1,
+
+        /// <summary>取消原操作，保留当前工程现场。</summary>
+        Cancel = 2
+    }
+
+    /// <summary>
+    /// Studio 界面交互边界（对话框与文件选择器）：视图模型只通过本接口询问用户，
+    /// 不直接持有 Window/MessageBox；测试可注入脚本化替身验证取消与失败路径。
+    /// </summary>
+    public interface IStudioDialogService
+    {
+        /// <summary>存在未保存改动时询问“保存 / 不保存 / 取消”。</summary>
+        StudioSaveChangesChoice ConfirmSaveChanges(string projectDisplayName);
+
+        /// <summary>打开 .VY 单文件工程的文件选择器；取消返回 null。</summary>
+        string ShowOpenProjectDialog(string initialDirectory, string defaultExtension);
+
+        /// <summary>导入旧版 *.rvproj.json 工程的文件选择器；取消返回 null。</summary>
+        string ShowImportLegacyDialog(string initialDirectory);
+
+        /// <summary>另存为 .VY 单文件工程的文件选择器；取消返回 null。</summary>
+        string ShowSaveAsDialog(string suggestedFileName, string initialDirectory, string defaultExtension);
+
+        /// <summary>展示错误信息（纯 WPF 对话框）。</summary>
+        void ShowError(string title, string message);
+    }
+}

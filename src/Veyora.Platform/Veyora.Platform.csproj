@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.IO.Compression" />
     <Reference Include="visiondotnet">
       <HintPath>..\..\lib\halcon18\Visiondotnet.dll</HintPath>
       <Private>true</Private>

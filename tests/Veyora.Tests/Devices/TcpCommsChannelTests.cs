@@ -401,10 +401,12 @@ namespace Veyora.Tests.Devices
                     }
 
                     Assert.AreEqual(DeviceConnectionState.Connected, channel.ConnectionState);
-                    Assert.AreEqual(1, server.AcceptedClientCount);
+                    // 服务端接受与计数在后台异步完成，5 次 ConnectAsync 返回时未必已完成接受；
+                    // 以 PING/ACK 往返确认服务端已接受并处理该连接，再精确校验只接受 1 个客户端，避免重复建连漏检。
                     OperationResult<string> ping = await channel.RequestResponseAsync("PING", 1000, CancellationToken.None);
                     Assert.IsTrue(ping.IsSuccess, ping.Message);
                     Assert.AreEqual("ACK:PING", ping.Value);
+                    Assert.AreEqual(1, server.AcceptedClientCount);
                 }
             }
         }

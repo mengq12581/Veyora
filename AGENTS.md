@@ -1,7 +1,7 @@
 # Veyora 项目约定（AGENTS.md）
 
 > 本文件给所有进入 Veyora 仓库的 Agent 读：每次对话开始先读这里，再读与任务相关的 ADR 与阶段门禁。
-> 只写**长期有效**的约定，过时即改，不向下堆历史；进度写 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md)；阶段门禁写 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)；术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准；架构决策以 [`docs/adr/`](docs/adr/) 为准（[ADR-001](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [ADR-009](docs/adr/ADR-009-node-identity-and-studio-layout.md)）。
+> 只写**长期有效**的约定，过时即改，不向下堆历史；进度写 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md)；阶段门禁写 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)；术语以 [`GLOSSARY.md`](GLOSSARY.md) 为准；架构决策以 [`docs/adr/`](docs/adr/) 为准（[ADR-001](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [ADR-010](docs/adr/ADR-010-vy-package-and-legacy-conversion.md)）。
 
 ## 1. 项目身份与技术栈
 
@@ -33,6 +33,8 @@
 - **统一工具扩展注册**：外部与领域工具扩展统一实现 `IVisionToolModule`，通过 `PlatformToolRegistry.RegisterModule` 注册；`Station6418ToolPackage` 已实现该契约并注册 `ScrewResult` 描述/处理器/参数绑定；描述端口须与处理器真实输出一致（含条件输出），默认参数模板须可被对应绑定器实际识别。
 - **v1 只读保护与 v2 另存**：`schemaVersion = 1` 工程严格只读迁移，读取与运行不得改写原件；迁移后的工程保存统一输出 `schemaVersion = 2`（`ToolTypeId`）至目标文件（另存为 v2），禁止覆盖 5 份基线旧工程；v2 的 `cameras`/`calibrations` 校验 `Id` 非空且唯一，`extensions` 按 Ordinal 键序确定性输出，原子保存失败不得改动原件且清理异常不得遮蔽原始失败。
 - **Pre-B1 节点永久 ID 与布局边界（2027-01-01 审批：1B 左右双区参数浮窗数据边界、2B 取代 2A、3A 记录不实现加载器）**：`schemaVersion = 3` 为节点 ID 模式，节点必填全工程唯一 `id`（格式 `[A-Za-z][A-Za-z0-9_]{0,63}`），节点引用写 `@节点ID:端口`，布局/视口存 `extensions["studio.layout"]` 且按节点 ID 键控；v1/v2 保留为旧名称引用模式只读兼容，读取/升级不改原件，v1 与 v2→v3 升级覆盖原件须抛 `ProjectSaveRequiresSaveAsException`（必须另存）；显示名可改、移动不换 ID、复制生成新 ID 并映射内部引用、删除/重名/悬空引用显式失败、禁止文本全局替换；6418 工站字段迁移留在 `Station6418.Domain` 扩展层；模板成功写入后 `Invalidate(path)` 为 B-2 接入要求（当前无模板保存 UI 入口）。详见 [ADR-009](docs/adr/ADR-009-node-identity-and-studio-layout.md)、`docs/07-当前行为说明.md` 与 `docs/05-开发进度日志.md`。
+- **`.VY` 单文件工程包与旧工程转换（B-1b，[ADR-010](docs/adr/ADR-010-vy-package-and-legacy-conversion.md)）**：`Veyora.Platform.Projects` 提供 `ProjectSession<TStation>` 与 `.VY` 单文件工程包（标准 ZIP：`vy-manifest.json` + `project.rvproj.json` + 被引用 `models/`、`calibrations/` 资源）；包内仍是 [ADR-003](docs/adr/ADR-003-json-project-format.md) 的版本化 JSON，`.VY` 不另立工程 schema 版本（只新增外层 `vy-manifest.json`，`formatVersion = 1`、`kind = "veyora-vy"`）。资源只按引用收集；6418 运行清单（`.tsv`）与生产图片属**外置输入**不入包，产线「选择清单」指定。v1 只读；v1 回写与 v2→v3 升级覆盖同一 `.rvproj.json` 一律拒绝另存（`PROJECT_SAVE_REQUIRES_SAVE_AS`）；打开/保存失败不改当前现场与目标原件、不遗留临时/解包文件，`.VY` 写入走同目录临时文件刷新后原子替换。旧 `.RV` 仍只经 `tools/Veyora.LegacyRvMigrator` 离线只读迁移；运行时、Studio、产线与转换工具均拒绝直接读取 `.RV`。6418 旧 `*.rvproj.json` → `.VY` 入口为 `tools/Convert-6418Project.cmd/.ps1`（仅 PowerShell 7、复用已编译 Release 受信任程序集、默认不覆盖、暂存自检后原子提交）。Studio 不装配 6418 扩展（3A 加载器未实现）：打开含未识别工具（如 `ScrewResult`）、非空 `Station`、`studio.layout` 外未知顶层扩展键或 Studio 无法重新收集的随包资源时进入只读保护（`PROJECT_READ_ONLY_PROTECTED`），禁止升级/编辑/保存并显示原因。6418 包扩展校验留在 `Station6418.Domain`（`Station6418ProjectPackageExtension`），按来源分派严格包规则与旧 JSON 兼容规则。
+- **Studio 独立测试工程**：`tests/StudioB1b/StudioB1b.Tests.csproj` 不在 `Veyora.sln` 与 `tools/Test-QuickAccept.ps1` 内，全量回归不会自动包含；必须单独运行 `pwsh -NoProfile -File tests/StudioB1b/Run-StudioB1b.ps1`（可选 `-Release`、`-Filter`）。主回归仍为 `Veyora.Tests`。
 - [ADR-006](docs/adr/ADR-006-offline-migrator.md) 另授权 `tools/Veyora.LegacyRvMigrator` 离线 EXE，仅测试工程可引用，禁止进入产品发布；它修订了 ADR-002/003 中迁移器的物理归属。`Veyora.Flow` 的 JSON 序列化使用 `Newtonsoft.Json` 13.0.3。
 - 不自行新增其他工程、不移动工程边界；确需调整须先写新 ADR 并同步本表、`README.md` 与路线图。
 - 解决方案入口 `Veyora.sln`；源码在 `src/`，测试在 `tests/Veyora.Tests/`，HALCON 只读依赖在 `lib/halcon18/`，公共构建配置在 `Directory.Build.props`。
@@ -53,8 +55,8 @@
 
 ### 4.1 架构与分层
 
-- **零 WinForms 残余**：任何工程不得引用 `System.Windows.Forms`、`WindowsFormsHost`、`RexUI`、`WinFormsUI`、`Ookii.Dialogs.WinForms`、`ScintillaNET` 等；不得出现 `Application.DoEvents()`。内核/领域/设备/引擎/接入层一律禁止弹窗，表现层只用纯 WPF 对话框，不用 WinForms `MessageBox.Show`。
-- **零 `BinaryFormatter`**：运行时代码一律禁用；`.rvproj.json` 为唯一工程格式。唯一例外是离线只读的 `LegacyRvMigrator`（隔离边界，不得被任何产品工程引用、不得进入发布输出，见 ADR-003）。
+- **零 WinForms 残余**：任何工程不得引用 `System.Windows.Forms`、`WindowsFormsHost`、`RexUI`、`WinFormsUI`、`Ookii.Dialogs.WinForms`、`ScintillaNET` 等；不得出现 `Application.DoEvents()`。内核/领域/设备/引擎/接入层一律禁止弹窗，表现层只用纯 WPF 对话框，不用 WinForms `MessageBox.Show`。工具脚本 `tools/Convert-6418Project.ps1/.cmd` 使用 WinForms 系统文件对话框与确认框，属工具脚本、不属于 WPF 产品工程，不计入产品零 WinForms 红线（产品程序集与运行时仍零 WinForms）。
+- **零 `BinaryFormatter`**：运行时代码一律禁用；`.rvproj.json` 为唯一工程文档格式（`.VY` 单文件工程包仅是其外层 ZIP 封装，见 ADR-010）；运行时、Studio、产线与转换工具拒绝直接读取 `.RV`。唯一例外是离线只读的 `LegacyRvMigrator`（隔离边界，不得被任何产品工程引用、不得进入发布输出，见 ADR-003）。
 - **零静态可变全局状态**：禁止 `Sol.mSol` 式全局单例字段与静态事件；流程会话、配方、数据总线、设备会话、日志一律依赖注入、按实例持有。
 - **算子与 UI 解耦**：工具以稳定开放字符串 `ToolTypeId` 标识，执行实现 `IFlowNodeHandler`、参数绑定实现 `IToolParameterBinder`，外部模块通过 `IVisionToolModule` / `PlatformToolRegistry` 注册；参数编辑器工厂通过 `IOperatorEditorFactory` 仅在界面宿主注册，内核只持有 `object` 且不得引用任何窗口或控件类型。
 - **失败语义显式**：禁止空 `catch {}`、禁止吞异常伪造成功；必须区分业务 NG、算法失败、用户取消（`OperationCanceledException`）、设备故障；错误信息带上下文；动作类超时先核对设备状态再决定是否重试。
@@ -106,10 +108,11 @@
 - 功能范围按 **档位 1（精简实用档）** 执行，详见 [`docs/adr/ADR-004-plugin-scope-tier1.md`](docs/adr/ADR-004-plugin-scope-tier1.md)。
 - 固定为 11 个基础工程：10 个生产工程（`Veyora.Core`、`Veyora.Halcon`、`Veyora.Flow`、`Veyora.Devices`、`Veyora.Platform`、`Veyora.Station6418.Domain`、`Veyora.Wpf.Common`、`Veyora.Station6418.Wpf`、`Veyora.Studio.Wpf`、`Veyora.Mcp`）加测试工程 `Veyora.Tests`；`Veyora.Platform` 与工程边界调整依据已审定的 [ADR-008](docs/adr/ADR-008-platform-seam-and-open-tool-contracts.md)。
 - 确认清单 **V01–V07 暂不作为当前离线重铸的阻塞项**；涉及真实硬件的语义仍保持“待确认”，上机前按确认流程补齐。
-- 架构决策 [`ADR-001`](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [`ADR-006`](docs/adr/ADR-006-offline-migrator.md) 与 [`ADR-007`](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) 已接受并生效（ADR-006 修订 ADR-002/003 中迁移器归属；ADR-007 修订 ADR-001 画布基座为纯 WPF `WriteableBitmap` + 托管矢量 6-ROI 引擎）。
+- 架构决策 [`ADR-001`](docs/adr/ADR-001-wpf-halcon-canvas.md) ～ [`ADR-007`](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) 已接受并生效（ADR-006 修订 ADR-002/003 中迁移器归属；ADR-007 修订 ADR-001 画布基座为纯 WPF `WriteableBitmap` + 托管矢量 6-ROI 引擎）；[`ADR-008`](docs/adr/ADR-008-platform-seam-and-open-tool-contracts.md)（平台 Seam 与开放工具契约）、[`ADR-009`](docs/adr/ADR-009-node-identity-and-studio-layout.md)（节点永久 ID 与 Studio 布局边界）与 [`ADR-010`](docs/adr/ADR-010-vy-package-and-legacy-conversion.md)（`.VY` 单文件工程包、旧工程转换入口与 Studio 无扩展只读边界）已批准并生效。
 
 ## 7. 当前阶段
 
 - **Phase 3：操作端 `Veyora.Station6418.Wpf` 纯 WPF 重铸**已由负责人确认验收通过（2026-12-31）；路线按“短期 B 通用低代码视觉平台 + 长期 C 可拖拽组态生产界面、6418 优先落地”调整为 B-0～B-4（见 [`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)）。
 - **B-0 平台 Seam 解耦与开放工具契约**已完成实现、双轴独立盲审（需求轴 + 规范轴）与有效问题修复回归，ADR-008 已审定并落入 `docs/adr/`；修复结果待独立复核。
-- **Pre-B1**：负责人已批准启动并拍板 1B/2B/3A 决策；永久节点 ID（schemaVersion 3）、引用迁移、布局/视口数据边界、执行器与模板缓存生命周期集成已实现并通过双轴独立盲审、整改与独立复核（均无阻断项；四组构建 0 警告 0 错误、Debug/Release 755/755、PreB1 34/34、5 份旧工程 v3 升级改名保存复开 152 孔精度回放通过、Codex 14 项按名称核对通过、QuickAccept 8 步通过且当前回归集 71/71、最低门禁 66）；[ADR-009](docs/adr/ADR-009-node-identity-and-studio-layout.md) 已批准并落入 `docs/adr/`，按收尾授权完成文档校准与提交。**B-1 布局 UI 与扩展加载器仍未启动，禁止固化布局或提前实现**。
+- **Pre-B1**：负责人已批准启动并拍板 1B/2B/3A 决策；永久节点 ID（schemaVersion 3）、引用迁移、布局/视口数据边界、执行器与模板缓存生命周期集成已实现并通过双轴独立盲审、整改与独立复核（均无阻断项；四组构建 0 警告 0 错误、Debug/Release 755/755、PreB1 34/34、5 份旧工程 v3 升级改名保存复开 152 孔精度回放通过、Codex 14 项按名称核对通过、QuickAccept 8 步通过且当前回归集 71/71、最低门禁 66）；[ADR-009](docs/adr/ADR-009-node-identity-and-studio-layout.md) 已批准并落入 `docs/adr/`，按收尾授权完成文档校准与提交。
+- **B-1b（2027-01-02，B-1 首批切片，已提交推送）**：Studio 首批工作台（`Veyora Vision` 主壳/双区/流程画布/只读参数浮窗/只读图像结果空态）、`.VY` 单文件工程包与 6418 旧工程转换入口 `tools/Convert-6418Project.cmd/.ps1` 落地；SQLite 零页竞态与产线读图防抖修复；[ADR-010](docs/adr/ADR-010-vy-package-and-legacy-conversion.md) 已批准并落入 `docs/adr/`。Standards 初审 1 阻断（S-01，已闭环）+ 13 建议、增量复核 0 阻断 + 10 建议；最终四构建 0 警告 0 错误，主测试 Debug/Release 各 788/788，快验 8 步且产线门禁 80/80（最低门禁 66），Studio 独立测试 Debug/Release 各 40/40，转换工具非交互 38/38、交互 9/9。**B-1 整体未收口**：节点增删/连线/运行、B-2 参数编辑器、3A 扩展加载器（指定扩展重启加载）与工程发布仍未实现，不得提前宣称 B-1 完成。

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -41,6 +42,7 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
         private int _face;
         private LiveHoleItemViewModel _selected;
         private Task _active = Task.CompletedTask;
+        private CancellationTokenSource _imageCts;
 
         public LiveRunViewModel(StationSessionController session, string root)
         {
@@ -164,6 +166,7 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
             if (_closed)
                 return;
             long version = Session.Images.BeginSelection();
+            CancelPendingImages();
             var pre = Pre;
             var post = Post;
             Pre = Post = null;
@@ -173,27 +176,84 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
             post?.Dispose();
             var point = Selected?.Point;
             _reads.RemoveAll(t => t.IsCompleted);
-            ImagesReady = Task.WhenAll(ReadAsync(point, true, version), ReadAsync(point, false, version));
+            // 一次选点只保留一个可取消的读图任务：锁前、锁后共用同一次 35 ms 防抖等待，
+            // 新选区立即取消旧令牌，突发连点不再为过期选区堆积延时任务与线程池回调。
+            var cts = new CancellationTokenSource();
+            _imageCts = cts;
+            ImagesReady = LoadPairAsync(point, version, !Follow, cts);
             _reads.Add(ImagesReady);
         }
 
-        private async Task ReadAsync(StationCycleProgressEvent point, bool before, long version)
+        private void CancelPendingImages()
         {
-            string file = before ? (Raw ? point?.PreRawFile : point?.PreAnnotatedFile) :
-                (Raw ? point?.PostRawFile : point?.PostAnnotatedFile);
-            bool skip = string.IsNullOrEmpty(file) || (before ? point.BeforeStatus : point.AfterStatus) == LiveHoleItemViewModel.SkipStatus;
-            Hint(before, point == null ? "等待检测" : skip ? "本阶段未采集 / 跳过" : "正在读取…");
-            if (skip)
+            CancellationTokenSource current = _imageCts;
+            _imageCts = null;
+            if (current == null)
                 return;
             try
             {
-                // 先清屏，快速切孔只为最后一次手动选择解码，避免瞬时占用大量图像句柄。
-                if (!Follow)
-                    await Task.Delay(SelectionDebounceMs);
-                if (_closed || !Session.Images.IsCurrent(version))
+                current.Cancel();
+            }
+            catch (ObjectDisposedException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("取消读图等待时令牌已释放：" + ex.Message);
+            }
+        }
+
+        private async Task LoadPairAsync(StationCycleProgressEvent point, long version, bool debounce,
+            CancellationTokenSource cts)
+        {
+            CancellationToken ct = cts.Token;
+            try
+            {
+                string beforeFile = point == null ? null : Raw ? point.PreRawFile : point.PreAnnotatedFile;
+                string afterFile = point == null ? null : Raw ? point.PostRawFile : point.PostAnnotatedFile;
+                bool skipBefore = IsSkip(point, beforeFile, true);
+                bool skipAfter = IsSkip(point, afterFile, false);
+                Hint(true, point == null ? "等待检测" : skipBefore ? "本阶段未采集 / 跳过" : "正在读取…");
+                Hint(false, point == null ? "等待检测" : skipAfter ? "本阶段未采集 / 跳过" : "正在读取…");
+                if (skipBefore && skipAfter)
                     return;
-                var read = await Session.Images.LoadAsync(Path.Combine(_root, point.RunFolder, file), version);
-                if (_closed || _disposed || !Session.Images.IsCurrent(version))
+                try
+                {
+                    // 先清屏，快速切孔只为最后一次手动选择解码；锁前、锁后合并等待同一次防抖。
+                    if (debounce)
+                        await Task.Delay(SelectionDebounceMs, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                if (_closed || ct.IsCancellationRequested || !Session.Images.IsCurrent(version))
+                    return;
+                var loads = new List<Task>(2);
+                if (!skipBefore)
+                    loads.Add(ReadImageAsync(point, true, beforeFile, version, ct));
+                if (!skipAfter)
+                    loads.Add(ReadImageAsync(point, false, afterFile, version, ct));
+                await Task.WhenAll(loads);
+            }
+            finally
+            {
+                if (ReferenceEquals(_imageCts, cts))
+                    _imageCts = null;
+                cts.Dispose();
+            }
+        }
+
+        private static bool IsSkip(StationCycleProgressEvent point, string file, bool before)
+        {
+            return string.IsNullOrEmpty(file) ||
+                (before ? point.BeforeStatus : point.AfterStatus) == LiveHoleItemViewModel.SkipStatus;
+        }
+
+        private async Task ReadImageAsync(StationCycleProgressEvent point, bool before, string file, long version,
+            CancellationToken ct)
+        {
+            try
+            {
+                var read = await Session.Images.LoadAsync(Path.Combine(_root, point.RunFolder, file), version, ct);
+                if (_closed || _disposed || ct.IsCancellationRequested || !Session.Images.IsCurrent(version))
                 {
                     read.Value?.Dispose();
                     return;
@@ -207,7 +267,7 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
             }
             catch (Exception ex)
             {
-                if (!_closed && Session.Images.IsCurrent(version))
+                if (!_closed && !ct.IsCancellationRequested && Session.Images.IsCurrent(version))
                 {
                     Record("读图 " + file + " " + ex);
                     Hint(before, "读图失败 " + ex.Message);
@@ -453,6 +513,7 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
         public async Task StopAndDrainAsync()
         {
             _closed = true;
+            CancelPendingImages();
             Session.Images.BeginSelection();
             Session.RequestStop();
             Task active = _active;
@@ -492,6 +553,7 @@ namespace Veyora.Station6418.Wpf.ViewModels.LiveRun
             if (_disposed)
                 return;
             _disposed = _closed = true;
+            CancelPendingImages();
             Session.Reset -= Reset;
             Session.Progress -= Report;
             Session.Disk.Changed -= DiskChanged;

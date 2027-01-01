@@ -36,7 +36,7 @@ namespace Veyora.Station6418.Wpf.Views.LiveRun
         {
             try
             {
-                var dialog = new OpenFileDialog { Filter = "离线工程|*.rvproj.json" };
+                var dialog = new OpenFileDialog { Filter = "Veyora 工程包|*.VY|旧版 JSON 工程|*.rvproj.json|全部工程|*.VY;*.rvproj.json" };
                 if (dialog.ShowDialog(Window.GetWindow(this)) == true)
                     await Model.LoadAsync(dialog.FileName);
             }

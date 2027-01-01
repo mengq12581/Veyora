@@ -125,6 +125,16 @@ namespace Veyora.Station6418.Domain.Archive
             using (SafeSqliteHandle db = SafeSqliteHandle.Open(dbPath))
             using (db.RegisterInterrupt(ct))
             {
+                // 首个写连接打开文件后、建表提交前，其他进程也能看到该文件。
+                // 只接受 SQLite 读到的零页初态，已有页的库缺表或损坏仍须报错。
+                bool isNewDatabase = false;
+                db.ExecuteQuery("PRAGMA page_count", ct, row => isNewDatabase = row.GetText(0) == "0");
+                if (isNewDatabase)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return rows;
+                }
+
                 db.ExecuteQuery(
                     QuerySql,
                     ct,

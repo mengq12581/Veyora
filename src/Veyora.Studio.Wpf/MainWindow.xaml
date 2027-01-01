@@ -1,62 +1,461 @@
 <Window x:Class="Veyora.Studio.Wpf.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:canvas="clr-namespace:Veyora.Wpf.Common.Canvas;assembly=Veyora.Wpf.Common"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:controls="clr-namespace:Veyora.Studio.Wpf.Controls"
         Title="{Binding WindowTitle}"
         Width="1366"
         Height="860"
-        MinWidth="1024"
-        MinHeight="680"
+        MinWidth="1180"
+        MinHeight="700"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        AllowsTransparency="False"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource VeyoraDarkBackgroundBrush}"
-        Foreground="{StaticResource VeyoraDarkForegroundBrush}">
-  <Grid Margin="16">
+        Background="#FF171B21"
+        Foreground="#FFE8EDF2"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Microsoft YaHei UI"
+        FontSize="12"
+        Closing="OnWindowClosing"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        StateChanged="OnWindowStateChanged">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="32"
+                        ResizeBorderThickness="6"
+                        GlassFrameThickness="0"
+                        CornerRadius="0"
+                        UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
+
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/StudioTheme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Grid x:Name="RootGrid" Background="{StaticResource Studio.Brush.Bg1}">
     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
+      <RowDefinition Height="32" />
+      <RowDefinition Height="26" />
+      <RowDefinition Height="40" />
       <RowDefinition Height="*" />
-      <RowDefinition Height="Auto" />
+      <RowDefinition Height="24" />
     </Grid.RowDefinitions>
 
-    <Border Grid.Row="0"
-            Style="{StaticResource VeyoraCardBorderStyle}"
-            Background="{StaticResource VeyoraDarkSurfaceBrush}"
-            BorderBrush="{StaticResource VeyoraDarkBorderBrush}"
-            Margin="0,0,0,12">
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Text="Veyora Studio 2.0"
-                   FontSize="18"
-                   FontWeight="SemiBold"
-                   VerticalAlignment="Center" />
-        <TextBlock Text="  |  工程师深色编辑工作台（.NET Framework 4.8 / x64）"
-                   FontSize="13"
-                   Foreground="{StaticResource VeyoraMutedForegroundBrush}"
-                   VerticalAlignment="Center" />
-      </StackPanel>
+    <!-- ================= 标题栏（自定义窗框） ================= -->
+    <Border Grid.Row="0" BorderBrush="#FF262D36" BorderThickness="0,0,0,1">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+          <GradientStop Color="#FF12161B" Offset="0" />
+          <GradientStop Color="#FF0F1216" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+          <Grid Width="22" Height="22">
+            <Border CornerRadius="5" Background="#FF1A2028" BorderBrush="{StaticResource Studio.Brush.Accent}" BorderThickness="1" />
+            <Path Data="M6.5,8 L11,16 L15.5,8"
+                  Stroke="{StaticResource Studio.Brush.Accent2}"
+                  StrokeThickness="2.2"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round"
+                  Fill="Transparent" />
+            <Ellipse Width="3.6" Height="3.6" Fill="{StaticResource Studio.Brush.Cyan}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,5,0,0" />
+          </Grid>
+          <TextBlock Margin="7,0,0,0" VerticalAlignment="Center">
+            <Run Text="Veyora " FontSize="13" FontWeight="Bold" Foreground="#FFF2F5F8" /><Run Text="Vision" FontSize="13" Foreground="{StaticResource Studio.Brush.Text2}" />
+          </TextBlock>
+          <Border Width="1" Height="12" Background="{StaticResource Studio.Brush.Line}" Margin="8,0,8,0" />
+          <TextBlock Text="视觉工作台" FontSize="10" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
+
+          <Border Height="22"
+                  Margin="12,0,0,0"
+                  VerticalAlignment="Center"
+                  Background="#FF1A1F26"
+                  BorderBrush="#FF2C343E"
+                  BorderThickness="1"
+                  CornerRadius="4"
+                  Padding="7,0"
+                  shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                  ToolTip="{Binding ProjectPathTooltip}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <controls:StudioIcon IconKey="Save" Width="13" Height="13" Foreground="{StaticResource Studio.Brush.Text3}" />
+              <TextBlock Text="{Binding ProjectChipName}"
+                         Margin="5,0,0,0"
+                         FontSize="11"
+                         FontWeight="SemiBold"
+                         Foreground="#FFDFE6ED"
+                         MaxWidth="190"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+              <Border Background="{StaticResource Studio.Brush.TagBg}"
+                      BorderBrush="{StaticResource Studio.Brush.Line}"
+                      BorderThickness="1"
+                      CornerRadius="2"
+                      Padding="4,1"
+                      Margin="6,0,0,0"
+                      VerticalAlignment="Center"
+                      Visibility="{Binding HasProject, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding SchemaBadgeText}" FontSize="9" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text2}" />
+              </Border>
+              <Border Background="{StaticResource Studio.Brush.AccentDim}"
+                      BorderBrush="{StaticResource Studio.Brush.AccentLine}"
+                      BorderThickness="1"
+                      CornerRadius="2"
+                      Padding="4,1"
+                      Margin="5,0,0,0"
+                      VerticalAlignment="Center"
+                      Visibility="{Binding HasProject, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding SourceBadgeText}" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Accent2}" />
+              </Border>
+              <Ellipse Width="6"
+                       Height="6"
+                       Fill="{StaticResource Studio.Brush.Accent}"
+                       Margin="7,0,0,0"
+                       VerticalAlignment="Center"
+                       ToolTip="有未保存改动"
+                       Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Border Height="20"
+                  Padding="8,0"
+                  Margin="0,0,8,0"
+                  VerticalAlignment="Center"
+                  CornerRadius="10"
+                  Background="{StaticResource Studio.Brush.CyanDim}"
+                  BorderBrush="#3D5AAED0"
+                  BorderThickness="1">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Ellipse Width="5" Height="5" Fill="{StaticResource Studio.Brush.Cyan}" />
+              <TextBlock Text="离线工作台 · 未连接设备" Margin="5,0,0,0" FontSize="10" Foreground="{StaticResource Studio.Brush.Text2}" />
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Studio.TitleBarButtonStyle}" Click="OnMinimizeClick" ToolTip="最小化" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <controls:StudioIcon IconKey="Minimize" Width="13" Height="13" Foreground="{StaticResource Studio.Brush.Text3}" />
+          </Button>
+          <Button Style="{StaticResource Studio.TitleBarButtonStyle}" Click="OnMaximizeRestoreClick" ToolTip="最大化 / 还原" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <controls:StudioIcon x:Name="MaxRestoreIcon" IconKey="Maximize" Width="13" Height="13" Foreground="{StaticResource Studio.Brush.Text3}" />
+          </Button>
+          <Button Style="{StaticResource Studio.CloseButtonStyle}" Click="OnCloseClick" ToolTip="关闭" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <controls:StudioIcon IconKey="Close" Width="13" Height="13" Foreground="{StaticResource Studio.Brush.Text3}" />
+          </Button>
+        </StackPanel>
+      </Grid>
     </Border>
 
-    <Border Grid.Row="1"
-            Style="{StaticResource VeyoraCardBorderStyle}"
-            Background="{StaticResource VeyoraDarkSurfaceBrush}"
-            BorderBrush="{StaticResource VeyoraDarkBorderBrush}">
-      <canvas:VisionCanvasControl CanvasTitle="Studio 调试画布（待挂载）"
-                               HorizontalContentAlignment="Center"
-                               VerticalContentAlignment="Center">
-        <TextBlock Text="树形流程与视觉调试工作区 — Phase 0 骨架"
-                   FontSize="15"
-                   Foreground="{StaticResource VeyoraMutedForegroundBrush}" />
-      </canvas:VisionCanvasControl>
+    <!-- ================= 菜单栏 ================= -->
+    <Border Grid.Row="1" Background="#FF151920" BorderBrush="#FF262D36" BorderThickness="0,0,0,1">
+      <Grid Margin="8,0">
+        <Menu Style="{StaticResource Studio.MenuBarStyle}" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <MenuItem Header="文件">
+            <MenuItem Header="新建工程" Command="{Binding NewProjectCommand}" />
+            <MenuItem Header="打开工程（.VY）…" Command="{Binding OpenProjectCommand}" />
+            <MenuItem Header="导入旧工程（*.rvproj.json，只读原件）…" Command="{Binding ImportLegacyProjectCommand}" />
+            <Separator />
+            <MenuItem Header="保存" Command="{Binding SaveCommand}" />
+            <MenuItem Header="另存为（.VY）…" Command="{Binding SaveAsCommand}" />
+            <Separator />
+            <MenuItem Header="退出" Click="OnExitMenuClick" />
+          </MenuItem>
+          <MenuItem Header="视图">
+            <MenuItem Header="均衡编辑" Command="{Binding SetBalancedLayoutCommand}" />
+            <MenuItem Header="大图调试" Command="{Binding SetDebugLayoutCommand}" />
+            <Separator />
+            <MenuItem Header="复位分隔比例" Command="{Binding ResetSplitCommand}" />
+          </MenuItem>
+          <MenuItem Header="流程">
+            <MenuItem Header="新增空流程" Command="{Binding AddFlowCommand}" />
+          </MenuItem>
+          <MenuItem Header="帮助">
+            <MenuItem Header="工作台使用说明" Command="{Binding ShowHelpResultCommand}" />
+          </MenuItem>
+        </Menu>
+        <TextBlock HorizontalAlignment="Right"
+                   VerticalAlignment="Center"
+                   Text="Veyora Vision · 正式工作台首批 · 不展示模拟数据"
+                   FontSize="10"
+                   Foreground="{StaticResource Studio.Brush.Text4}" />
+      </Grid>
     </Border>
 
-    <Border Grid.Row="2"
-            Margin="0,12,0,0"
-            Padding="12,8"
-            CornerRadius="6"
-            Background="{StaticResource VeyoraDarkSurfaceBrush}"
-            BorderBrush="{StaticResource VeyoraDarkBorderBrush}"
-            BorderThickness="1">
-      <TextBlock Text="{Binding StatusMessage}"
-                 FontSize="12"
-                 Foreground="{StaticResource VeyoraMutedForegroundBrush}" />
+    <!-- ================= 工具栏 ================= -->
+    <Border Grid.Row="2" BorderBrush="#FF2A323C" BorderThickness="0,0,0,1">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+          <GradientStop Color="#FF1D2229" Offset="0" />
+          <GradientStop Color="#FF1A1F25" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid Margin="8,0">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding NewProjectCommand}" ToolTip="新建工程（v3 · 永久节点 ID）">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="New" Width="16" Height="16" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="新建" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding OpenProjectCommand}" ToolTip="打开 .VY 单文件工程">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="Open" Width="16" Height="16" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="打开" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding ImportLegacyProjectCommand}" ToolTip="导入旧版 *.rvproj.json 工程（只读原件，内存升级 v3）">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="Import" Width="16" Height="16" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="导入旧工程" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Border Width="1" Height="18" Background="{StaticResource Studio.Brush.Line}" Margin="5,0" />
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding SaveCommand}" ToolTip="保存（无 .VY 路径时进入另存为）">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="Save" Width="16" Height="16" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="保存" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding SaveAsCommand}" ToolTip="另存为 .VY 单文件工程">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="SaveAs" Width="16" Height="16" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="另存为" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Border Background="#FF161A20" BorderBrush="{StaticResource Studio.Brush.Line}" BorderThickness="1" CornerRadius="5" Padding="1" ToolTip="切换工作区布局（同一工程文件内）">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Style="{StaticResource Studio.SegmentRadioStyle}"
+                           GroupName="LayoutMode"
+                           IsChecked="{Binding IsBalancedMode, Mode=OneWay}"
+                           Command="{Binding SetBalancedLayoutCommand}"
+                           ToolTip="左右 50/50，结果区位于图像下方">
+                <StackPanel Orientation="Horizontal">
+                  <controls:StudioIcon IconKey="Balanced" Width="14" Height="14" Foreground="{Binding RelativeSource={RelativeSource AncestorType=RadioButton}, Path=Foreground}" Margin="0,0,5,0" />
+                  <TextBlock Text="均衡编辑" VerticalAlignment="Center" />
+                </StackPanel>
+              </RadioButton>
+              <RadioButton Style="{StaticResource Studio.SegmentRadioStyle}"
+                           GroupName="LayoutMode"
+                           IsChecked="{Binding IsDebugMode, Mode=OneWay}"
+                           Command="{Binding SetDebugLayoutCommand}"
+                           ToolTip="左侧 36% / 右侧 64%，结果区改为右侧调试侧栏">
+                <StackPanel Orientation="Horizontal">
+                  <controls:StudioIcon IconKey="Debug" Width="14" Height="14" Foreground="{Binding RelativeSource={RelativeSource AncestorType=RadioButton}, Path=Foreground}" Margin="0,0,5,0" />
+                  <TextBlock Text="大图调试" VerticalAlignment="Center" />
+                </StackPanel>
+              </RadioButton>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Studio.IconButtonStyle}" Command="{Binding ResetSplitCommand}" Margin="6,0,0,0" ToolTip="复位分隔比例（或双击分隔条）">
+            <controls:StudioIcon IconKey="Fit" Width="15" Height="15" Foreground="{StaticResource Studio.Brush.Text3}" />
+          </Button>
+          <Button Style="{StaticResource Studio.IconButtonStyle}" Command="{Binding ShowHelpResultCommand}" Margin="2,0,0,0" ToolTip="工作台使用说明">
+            <controls:StudioIcon IconKey="Help" Width="16" Height="16" Foreground="{StaticResource Studio.Brush.Text3}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ================= 工作区 ================= -->
+    <Grid x:Name="WorkspaceGrid" Grid.Row="3" Background="{StaticResource Studio.Brush.Bg2}" ClipToBounds="True">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="48" />
+        <ColumnDefinition x:Name="FlowColumn" Width="*" MinWidth="300" />
+        <ColumnDefinition Width="6" />
+        <ColumnDefinition x:Name="RightColumn" Width="*" MinWidth="320" />
+      </Grid.ColumnDefinitions>
+
+      <!-- 左侧分类栏 -->
+      <Border Grid.Column="0" Panel.ZIndex="2" Background="{StaticResource Studio.Brush.RailBg}" BorderBrush="#FF272E37" BorderThickness="0,0,1,0">
+        <Grid>
+          <ItemsControl ItemsSource="{Binding ToolCategories}" Margin="0,6,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Style="{StaticResource Studio.RailButtonStyle}"
+                        Tag="{Binding}"
+                        ToolTip="{Binding Name}"
+                        MouseEnter="OnRailButtonMouseEnter"
+                        MouseLeave="OnRailButtonMouseLeave">
+                  <controls:StudioIcon IconKey="{Binding IconKey}" Width="21" Height="21" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,8" Width="30" Height="30" CornerRadius="5" BorderBrush="{StaticResource Studio.Brush.Line}" BorderThickness="1" ToolTip="首期工具目录数量（PlatformToolRegistry）">
+            <TextBlock Text="{Binding ToolCountNumber}" FontSize="10" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- 流程区：流程页签 + 流程画布 -->
+      <Border Grid.Column="1" Background="{StaticResource Studio.Brush.Canvas}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="31" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <Border Grid.Row="0" Background="{StaticResource Studio.Brush.FlowTabBg}" BorderBrush="{StaticResource Studio.Brush.LineSoft}" BorderThickness="0,0,0,1">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal">
+                  <ItemsControl ItemsSource="{Binding Flows}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <RadioButton Style="{StaticResource Studio.FlowTabRadioStyle}"
+                                     GroupName="FlowTabs"
+                                     IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                     Command="{Binding DataContext.SelectFlowCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                     CommandParameter="{Binding}"
+                                     ToolTip="{Binding Name}">
+                          <StackPanel Orientation="Horizontal">
+                            <controls:StudioIcon IconKey="Flow" Width="14" Height="14" Foreground="{Binding RelativeSource={RelativeSource AncestorType=RadioButton}, Path=Foreground}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding NodeCountText}" Margin="6,0,0,0" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </RadioButton>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Style="{StaticResource Studio.IconButtonStyle}" Width="30" Height="30" Command="{Binding AddFlowCommand}" ToolTip="新增空流程">
+                    <controls:StudioIcon IconKey="Add" Width="15" Height="15" Foreground="{StaticResource Studio.Brush.Text3}" />
+                  </Button>
+                </StackPanel>
+              </ScrollViewer>
+              <TextBlock Grid.Column="1" Text="{Binding FlowMetaText}" Margin="0,0,8,0" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <controls:FlowCanvasControl Grid.Row="1" />
+        </Grid>
+      </Border>
+
+      <!-- 可拖动分隔条 -->
+      <Grid Grid.Column="2" Background="{StaticResource Studio.Brush.Bg2}">
+        <Border Width="1" HorizontalAlignment="Center" Background="#FF2A323C" />
+        <GridSplitter x:Name="FlowSplitter"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      Background="Transparent"
+                      ResizeDirection="Columns"
+                      ResizeBehavior="PreviousAndNext"
+                      ShowsPreview="False"
+                      DragCompleted="OnSplitterDragCompleted"
+                      MouseDoubleClick="OnSplitterMouseDoubleClick"
+                      KeyUp="OnSplitterKeyUp"
+                      Cursor="SizeWE"
+                      ToolTip="拖动调整左右分区；双击复位比例" />
+      </Grid>
+
+      <!-- 右侧图像与结果区 -->
+      <controls:RightZoneControl Grid.Column="3" />
+
+      <!-- 左侧分类悬停三列工具卡浮层 -->
+      <Border x:Name="ToolFlyout"
+              Grid.Column="1"
+              Grid.ColumnSpan="3"
+              Panel.ZIndex="40"
+              HorizontalAlignment="Left"
+              VerticalAlignment="Top"
+              Margin="56,36,0,0"
+              Width="336"
+              Background="{StaticResource Studio.Brush.FlyoutBg}"
+              BorderBrush="{StaticResource Studio.Brush.FlyoutBorder}"
+              BorderThickness="1"
+              CornerRadius="7"
+              Visibility="{Binding IsToolFlyoutOpen, Converter={StaticResource BoolToVisibility}}"
+              MouseEnter="OnToolFlyoutMouseEnter"
+              MouseLeave="OnToolFlyoutMouseLeave">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.55" Color="#000000" />
+        </Border.Effect>
+        <StackPanel Margin="10">
+          <Grid Height="28">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="24" Height="24" CornerRadius="5" Background="{StaticResource Studio.Brush.AccentDim}">
+              <controls:StudioIcon IconKey="{Binding ActiveToolCategoryIconKey}" Width="15" Height="15" Foreground="{StaticResource Studio.Brush.Accent2}" />
+            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="7,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="{Binding ActiveToolCategoryTitle}" FontSize="13" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ActiveToolCategoryDescription}" Margin="8,0,0,0" FontSize="10" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding ActiveToolCategoryCountText}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding ActiveToolCategory.Tools}" Margin="0,8,0,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="3" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Height="76"
+                        Margin="0,0,6,6"
+                        Background="{StaticResource Studio.Brush.CardBg}"
+                        BorderBrush="{StaticResource Studio.Brush.CardBorder}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        ToolTip="{Binding ToolTypeId}">
+                  <StackPanel VerticalAlignment="Center">
+                    <Border Width="28" Height="28" CornerRadius="6" HorizontalAlignment="Center" Background="{Binding CategoryKey, Converter={StaticResource StudioCategoryBrush}}">
+                      <controls:StudioIcon IconKey="{Binding IconKey}" Width="17" Height="17" Foreground="White" />
+                    </Border>
+                    <TextBlock Text="{Binding DisplayName}" Margin="3,5,3,0" FontSize="11" FontWeight="SemiBold" Foreground="#FFEEF2F6" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding ToolTypeId}" Margin="3,1,3,0" FontSize="8.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border BorderBrush="{StaticResource Studio.Brush.LineSoft}" BorderThickness="0,1,0,0" Padding="0,7,0,0" Margin="0,2,0,0">
+            <TextBlock Text="首期范围：档位 1 · 来自 PlatformToolRegistry；拖入画布与节点编辑将在后续切片提供。"
+                       FontSize="9.5"
+                       Foreground="{StaticResource Studio.Brush.Text4}"
+                       TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ================= 底部状态栏 ================= -->
+    <Border Grid.Row="4" Background="{StaticResource Studio.Brush.StatusBg}" BorderBrush="#FF262D36" BorderThickness="0,1,0,0">
+      <Grid Margin="9,0">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Ellipse Width="7" Height="7" Fill="{StaticResource Studio.Brush.Accent}" />
+          <TextBlock Text="{Binding StatusMessage}" Margin="6,0,0,0" FontSize="10" FontWeight="SemiBold" Foreground="#FFDBE2E9" MaxWidth="330" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <Border Width="1" Height="12" Background="#FF2F3842" Margin="8,0" />
+          <TextBlock Text="{Binding LogText}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" MaxWidth="520" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock Text="{Binding FlowMetaText}" FontSize="10" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center" />
+          <Border Width="1" Height="12" Background="#FF2F3842" Margin="8,0" />
+          <TextBlock FontSize="10" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center">
+            <Run Text="缩放 " /><Run Text="{Binding ZoomText, Mode=OneWay}" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text2}" />
+          </TextBlock>
+          <Border Width="1" Height="12" Background="#FF2F3842" Margin="8,0" />
+          <TextBlock Text="Veyora Vision · Studio 首批工作台" FontSize="9" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
     </Border>
   </Grid>
 </Window>

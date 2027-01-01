@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Veyora.Studio.B1b.Tests</RootNamespace>
+    <AssemblyName>Veyora.Studio.B1b.Tests</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Veyora.Studio.Wpf\Veyora.Studio.Wpf.csproj" />
+    <ProjectReference Include="..\..\src\Veyora.Wpf.Common\Veyora.Wpf.Common.csproj" />
+    <ProjectReference Include="..\..\src\Veyora.Platform\Veyora.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Veyora.Flow\Veyora.Flow.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.1.1" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.1.1" />
+  </ItemGroup>
+</Project>

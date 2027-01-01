@@ -71,6 +71,7 @@
 
 - **统一工具扩展注册**：内置工具与 6418 扩展（`Station6418ToolPackage`）统一实现 `IVisionToolModule` 并经 `PlatformToolRegistry.RegisterModule` 注册；工具描述端口与真实输出一致（区分条件输出），默认参数模板可被绑定器实际绑定。
 - **v1 只读保护与 v2/v3 另存**：v1 `.rvproj.json` 严格只读迁移，读取/运行不改写原件，5 份基线旧工程禁止覆盖；保存迁移工程统一以 v2（`ToolTypeId`）另存至目标文件。v2 保持旧名称引用模式；Pre-B1 新增 v3 节点永久 ID 模式（节点必填全工程唯一 `id`、引用 `@节点ID:端口`、布局/视口按 ID 存 `extensions["studio.layout"]`），兼容旧 v1/v2 与表达式，v1 与 v2→v3 升级必须另存（详见 [ADR-009](docs/adr/ADR-009-node-identity-and-studio-layout.md)）。v2/v3 的 `cameras`/`calibrations` 校验 `Id` 非空唯一，`extensions` 按 Ordinal 键序确定性输出，原子写入失败不改原件且清理异常不遮蔽原始错误。
+- **`.VY` 单文件工程包（B-1b）**：工程分发/交换推荐使用 `.VY` 单文件工程包（标准 ZIP：`vy-manifest.json` + `project.rvproj.json` + 被引用 `models/`、`calibrations/` 资源；包内仍是 ADR-003 版本化 JSON，模型资产不内嵌）；运行清单与生产图片保持外置输入不入包；旧 `.RV` 仍只经 `tools/Veyora.LegacyRvMigrator` 离线迁移，6418 旧 `*.rvproj.json` 经 `tools/Convert-6418Project.cmd/.ps1` 另存 `.VY`。详见 [ADR-010](docs/adr/ADR-010-vy-package-and-legacy-conversion.md)。
 
 ## 4. 功能范围（档位 1 —— 精简实用档）
 
@@ -87,7 +88,7 @@
 
 ## 5. 六阶段路线图（Phase 0 – Phase 5，B/C 重排）
 
-> 2026-12-31 负责人确认 Phase 3 验收通过，路线按“短期 B 通用低代码视觉平台 + 长期 C 可拖拽组态生产界面、6418 优先落地”调整为 B-0～B-4（原 Phase 4/5 拆入 B 阶段；B-1 布局待负责人调整，尚未开始）。详见[`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)与 [ADR-008](docs/adr/ADR-008-platform-seam-and-open-tool-contracts.md)。
+> 2026-12-31 负责人确认 Phase 3 验收通过，路线按“短期 B 通用低代码视觉平台 + 长期 C 可拖拽组态生产界面、6418 优先落地”调整为 B-0～B-4（原 Phase 4/5 拆入 B 阶段；B-1 已由 B-1b 启动首批工作台实现，整体尚未收口）。详见[`docs/00-路线图与阶段验收标准.md`](docs/00-路线图与阶段验收标准.md)、[ADR-008](docs/adr/ADR-008-platform-seam-and-open-tool-contracts.md) 与 [ADR-010](docs/adr/ADR-010-vy-package-and-legacy-conversion.md)。
 
 | 阶段 | 名称 | 硬性出关摘要 | 详情 |
 |---|---|---|---|
@@ -110,6 +111,7 @@
 
 - 解决方案入口：`Veyora.sln`（11 个基础工程及 1 个离线工具，`.NET Framework 4.8`，C# 7.3）。
 - 构建：使用 Visual Studio 2022 MSBuild 或 `dotnet build Veyora.sln`（以本机实测可用者为准）；测试：`Veyora.Tests`。实测命令与结果记录在 [`docs/05-开发进度日志.md`](docs/05-开发进度日志.md)。
+- Studio 独立测试入口：`pwsh -NoProfile -File tests/StudioB1b/Run-StudioB1b.ps1`（可选 `-Release`、`-Filter`）。`tests/StudioB1b/StudioB1b.Tests.csproj` 为独立测试工程，未纳入 `Veyora.sln` 与 `tools/Test-QuickAccept.cmd`，全量回归不会自动包含，须单独运行。
 - 交付前明文核验：`E:\HermesWorkMemory\tools\TsafeWriter.exe scan "E:\jst\6418new"` 与单文件 `check`，必须 0 密文。
 - 全部源码、构建输出、日志与临时文件落地 E 盘；不向 C 盘输出过程文件。
 
@@ -129,6 +131,8 @@
 | [`docs/adr/ADR-006-offline-migrator.md`](docs/adr/ADR-006-offline-migrator.md) | 独立离线迁移边界：`tools/Veyora.LegacyRvMigrator`，修订 ADR-002/003 迁移器归属 |
 | [`docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md`](docs/adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) | 100% 纯 WPF `WriteableBitmap` + 托管 `DrawingContext` 矢量画布与 6-ROI 引擎，修订 ADR-001 画布基座 |
 | [`docs/adr/ADR-008-platform-seam-and-open-tool-contracts.md`](docs/adr/ADR-008-platform-seam-and-open-tool-contracts.md) | 平台 Seam 解耦、`Veyora.Platform`、开放工具标识/统一模块注册与 v2 工程格式 |
+| [`docs/adr/ADR-009-node-identity-and-studio-layout.md`](docs/adr/ADR-009-node-identity-and-studio-layout.md) | 节点永久 ID、引用迁移与 Studio 布局/视口数据边界（Pre-B1） |
+| [`docs/adr/ADR-010-vy-package-and-legacy-conversion.md`](docs/adr/ADR-010-vy-package-and-legacy-conversion.md) | `.VY` 单文件工程包、6418 旧工程转换入口与 Studio 无扩展只读边界（B-1b，已批准） |
 
 > 说明：确认清单 **V01–V07 暂不作为当前离线重铸的阻塞项**；涉及真实硬件的语义保持“待确认”。
 >

@@ -1,0 +1,423 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Controls.RightZoneControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Studio.Wpf.Controls"
+             xmlns:canvas="clr-namespace:Veyora.Wpf.Common.Canvas;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             MinWidth="0">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/StudioTheme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <!--
+    右侧双功能主区：上方图像（公共 VisionCanvasControl，无真实图像时显示空态）/ 下方或右侧结果区。
+    布局模式（均衡编辑：上下排布；大图调试：图像放大 + 右侧 300px 调试侧栏）由代码后置按视图模型布局模式切换。
+  -->
+  <Grid x:Name="RightRoot" Background="{StaticResource Studio.Brush.Bg2}" ClipToBounds="True">
+    <Grid.RowDefinitions>
+      <RowDefinition x:Name="ImageRow" Height="62*" />
+      <RowDefinition x:Name="ResultsRow" Height="38*" />
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="ImageCol" Width="*" />
+      <ColumnDefinition x:Name="SideCol" Width="0" />
+    </Grid.ColumnDefinitions>
+
+    <!-- ================= 图像 / 模块结果 区 ================= -->
+    <Border x:Name="ImagePane"
+            Grid.Row="0"
+            Grid.Column="0"
+            Background="{StaticResource Studio.Brush.PaneBody}"
+            BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+            BorderThickness="0,0,0,1">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="31" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{StaticResource Studio.Brush.PaneHead}" BorderBrush="{StaticResource Studio.Brush.LineSoft}" BorderThickness="0,0,0,1">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Style="{StaticResource Studio.PaneTabRadioStyle}"
+                           GroupName="RightPaneTabs"
+                           Content="图像"
+                           IsChecked="{Binding IsImageTab, Mode=OneWay}"
+                           Command="{Binding ShowImageTabCommand}" />
+              <RadioButton Style="{StaticResource Studio.PaneTabRadioStyle}"
+                           GroupName="RightPaneTabs"
+                           Content="模块结果"
+                           IsChecked="{Binding IsModuleResultsTab, Mode=OneWay}"
+                           Command="{Binding ShowModuleResultsTabCommand}" />
+            </StackPanel>
+            <Border Grid.Column="2"
+                    Height="24"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Background="{StaticResource Studio.Brush.InputBg}"
+                    BorderBrush="#FF343E49"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="6,0"
+                    ToolTip="图像数据源独立于选中节点；真实图像接入后可切换">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <controls:StudioIcon IconKey="Image" Width="12" Height="12" Foreground="{StaticResource Studio.Brush.Text3}" />
+                <TextBlock Text="尚无图像源" Margin="5,0,0,0" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text3}" />
+                <controls:StudioIcon IconKey="ChevronDown" Width="12" Height="12" Margin="5,0,0,0" Foreground="{StaticResource Studio.Brush.Text4}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+
+        <!-- 图像页：公共视觉画布，无真实图像时显示空态 -->
+        <Grid Grid.Row="1" Visibility="{Binding IsImageTab, Converter={StaticResource BoolToVisibility}}">
+          <Border Background="#FF0F1215" />
+          <canvas:VisionCanvasControl x:Name="ImageViewer"
+                                      ShowOverlayToolbar="False"
+                                      ShowStatusBar="False"
+                                      ShowCrosshair="False"
+                                      AutoDisposeOnUnload="False"
+                                      HorizontalContentAlignment="Center"
+                                      VerticalContentAlignment="Center">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+              <controls:StudioIcon IconKey="Image" Width="36" Height="36" Foreground="#FF4A5665" HorizontalAlignment="Center" />
+              <TextBlock Text="尚无运行图像"
+                         Margin="0,8,0,0"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Foreground="{StaticResource Studio.Brush.Text2}"
+                         HorizontalAlignment="Center" />
+              <TextBlock Text="当前工作台首批仅打通工程与工作台外壳；接入采集/执行服务后在此显示真实图像与叠加层，不展示模拟图像或模拟结果。"
+                         Margin="0,5,0,0"
+                         FontSize="10.5"
+                         Foreground="{StaticResource Studio.Brush.Text3}"
+                         TextAlignment="Center"
+                         TextWrapping="Wrap"
+                         MaxWidth="300" />
+            </StackPanel>
+          </canvas:VisionCanvasControl>
+          <Border HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  Margin="0,0,9,7"
+                  Background="#C60D1014"
+                  BorderBrush="#99465260"
+                  BorderThickness="1"
+                  CornerRadius="3"
+                  Padding="6,1"
+                  IsHitTestVisible="False">
+            <TextBlock Text="无图像 · 尚未执行" FontSize="9.5" FontFamily="Consolas" Foreground="#FFC3CCD6" />
+          </Border>
+          <Border HorizontalAlignment="Left"
+                  VerticalAlignment="Bottom"
+                  Margin="9,0,0,7"
+                  Background="#C20D1014"
+                  BorderBrush="#8C465260"
+                  BorderThickness="1"
+                  CornerRadius="3"
+                  Padding="7,2"
+                  IsHitTestVisible="False">
+            <TextBlock Text="无叠加图层" FontSize="9" Foreground="#FFB8C3CF" />
+          </Border>
+        </Grid>
+
+        <!-- 模块结果页：选中节点输出端口只读表 -->
+        <Grid Grid.Row="1"
+              Visibility="{Binding IsModuleResultsTab, Converter={StaticResource BoolToVisibility}}"
+              Background="{StaticResource Studio.Brush.ResultsBg}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="12,10">
+              <StackPanel Visibility="{Binding HasSelectedNode, Converter={StaticResource BoolToVisibility}}">
+                <WrapPanel Margin="0,0,0,4">
+                  <Border Width="24" Height="24" CornerRadius="5" Background="{Binding SelectedNodeCategoryKey, Converter={StaticResource StudioCategoryBrush}}" Margin="0,0,0,4">
+                    <controls:StudioIcon IconKey="{Binding SelectedNodeIconKey}" Width="14" Height="14" Foreground="White" />
+                  </Border>
+                  <TextBlock Text="{Binding SelectedNodeName}" Margin="7,0,0,0" FontSize="12.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                  <Border Background="#FF252D37" CornerRadius="2" Padding="4,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedNodeIdText}" FontSize="8.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text3}" />
+                  </Border>
+                  <TextBlock Text="{Binding SelectedNodeToolDisplayName}" Margin="7,0,0,0" FontSize="10" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center" />
+                </WrapPanel>
+                <Grid Margin="0,0,4,3">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="118" />
+                    <ColumnDefinition Width="118" />
+                    <ColumnDefinition Width="76" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="输出端口" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text3}" />
+                  <TextBlock Grid.Column="1" Text="端口名" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text3}" />
+                  <TextBlock Grid.Column="2" Text="类型" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text3}" />
+                  <TextBlock Grid.Column="3" Text="结果" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text3}" HorizontalAlignment="Right" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding SelectedNodeOutputRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="#FF262E37" BorderThickness="0,1,0,0" Padding="0,4">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="118" />
+                            <ColumnDefinition Width="118" />
+                            <ColumnDefinition Width="76" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding DisplayName}" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="10" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text3}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" Text="{Binding KindText}" FontSize="10" Foreground="{StaticResource Studio.Brush.Text3}" />
+                          <TextBlock Grid.Column="3" Text="{Binding ValueText}" FontSize="10.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text2}" HorizontalAlignment="Right" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding SelectedNodeOutputsEmptyText}" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text3}" Margin="0,4,0,0">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasSelectedNodeOutputRows}" Value="False">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="以上为工具定义输出端口；尚未运行流程，结果列保持空态，不展示模拟数据。"
+                           Margin="0,8,0,0"
+                           FontSize="9.5"
+                           Foreground="{StaticResource Studio.Brush.Text4}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+
+              <StackPanel Visibility="{Binding HasSelectedNode, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}"
+                          HorizontalAlignment="Center"
+                          Margin="0,26,0,18">
+                <controls:StudioIcon IconKey="Node" Width="26" Height="26" Foreground="#FF46515E" HorizontalAlignment="Center" />
+                <TextBlock Text="未选择节点" Margin="0,7,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" HorizontalAlignment="Center" />
+                <TextBlock Text="在流程画布单击节点，查看该工具的输入/输出端口定义；真实运行结果将在执行服务接入后显示。"
+                           Margin="0,4,0,0"
+                           FontSize="10"
+                           Foreground="{StaticResource Studio.Brush.Text3}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           MaxWidth="360" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- 样图条：无真实样图时不展示模拟缩略图 -->
+        <Border Grid.Row="2"
+                Height="32"
+                Background="#FF181D23"
+                BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+                BorderThickness="0,1,0,0"
+                Padding="10,0">
+          <Grid>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="样图" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" />
+              <TextBlock Text="尚未载入样图 · 真实图像源接入后显示缩略图与切换"
+                         Margin="8,0,0,0"
+                         FontSize="9.5"
+                         Foreground="{StaticResource Studio.Brush.Text4}"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock Text="不展示模拟数据"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       FontSize="9.5"
+                       Foreground="{StaticResource Studio.Brush.Text4}" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ================= 结果区 ================= -->
+    <Border x:Name="ResultsPane"
+            Grid.Row="1"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Background="{StaticResource Studio.Brush.ResultsBg}"
+            BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+            BorderThickness="0,1,0,0">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="31" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{StaticResource Studio.Brush.PaneHead}" BorderBrush="{StaticResource Studio.Brush.LineSoft}" BorderThickness="0,0,0,1">
+          <Grid>
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Style="{StaticResource Studio.PaneTabRadioStyle}"
+                           GroupName="ResultTabs"
+                           Content="当前结果"
+                           IsChecked="{Binding IsCurrentResultTab, Mode=OneWay}"
+                           Command="{Binding ShowCurrentResultCommand}" />
+              <RadioButton Style="{StaticResource Studio.PaneTabRadioStyle}"
+                           GroupName="ResultTabs"
+                           Content="历史结果"
+                           IsChecked="{Binding IsHistoryResultTab, Mode=OneWay}"
+                           Command="{Binding ShowHistoryResultCommand}" />
+              <RadioButton Style="{StaticResource Studio.PaneTabRadioStyle}"
+                           GroupName="ResultTabs"
+                           Content="帮助"
+                           IsChecked="{Binding IsHelpResultTab, Mode=OneWay}"
+                           Command="{Binding ShowHelpResultCommand}" />
+            </StackPanel>
+            <Border HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Margin="0,0,8,0"
+                    Background="{StaticResource Studio.Brush.TagBg}"
+                    BorderBrush="{StaticResource Studio.Brush.Line}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="5,1">
+              <TextBlock Text="空态 · 无真实结果" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text3}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <!-- 当前结果 -->
+        <Grid Grid.Row="1" Visibility="{Binding IsCurrentResultTab, Converter={StaticResource BoolToVisibility}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="10,9,10,9">
+              <StackPanel Visibility="{Binding HasSelectedNode, Converter={StaticResource BoolToVisibility}}">
+                <WrapPanel Margin="0,0,0,4">
+                  <Border Width="22" Height="22" CornerRadius="4" Background="{Binding SelectedNodeCategoryKey, Converter={StaticResource StudioCategoryBrush}}">
+                    <controls:StudioIcon IconKey="{Binding SelectedNodeIconKey}" Width="13" Height="13" Foreground="White" />
+                  </Border>
+                  <TextBlock Text="{Binding SelectedNodeName}" Margin="6,0,0,0" FontSize="12" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+                  <Border Background="{StaticResource Studio.Brush.TagBg}" CornerRadius="2" Padding="4,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedNodeIdText}" FontSize="8.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text3}" />
+                  </Border>
+                  <TextBlock Text="{Binding SelectedNodeToolDisplayName}" Margin="6,0,0,0" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center" />
+                  <Border Background="#FF252C35" BorderBrush="{StaticResource Studio.Brush.Line}" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedNodeStatusText}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" />
+                  </Border>
+                </WrapPanel>
+
+                <ItemsControl ItemsSource="{Binding SelectedNodeOutputRows}"
+                              Visibility="{Binding HasSelectedNodeOutputRows, Converter={StaticResource BoolToVisibility}}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Width="126"
+                              Height="44"
+                              Margin="0,0,5,5"
+                              Background="{StaticResource Studio.Brush.CellBg}"
+                              BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                              BorderThickness="1"
+                              CornerRadius="4"
+                              Padding="7,4">
+                        <StackPanel>
+                          <Grid>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="9" Foreground="{StaticResource Studio.Brush.Text3}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding KindText}" FontSize="8" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" HorizontalAlignment="Right" />
+                          </Grid>
+                          <TextBlock Text="{Binding ValueText}" FontSize="12" FontFamily="Consolas" FontWeight="Bold" Foreground="{StaticResource Studio.Brush.Text2}" Margin="0,1,0,0" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding SelectedNodeOutputsEmptyText}" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text3}" Margin="0,2,0,6">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasSelectedNodeOutputRows}" Value="False">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+
+                <DockPanel Margin="0,6,0,0" LastChildFill="True">
+                  <controls:StudioIcon DockPanel.Dock="Left" IconKey="Info" Width="12" Height="12" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Top" Margin="0,1,5,0" />
+                  <TextBlock Text="尚无运行结果：当前仅展示节点定义与空态，接入执行服务后此处显示真实输出；不展示模拟成功数据。"
+                             FontSize="9.5"
+                             LineHeight="14"
+                             Foreground="{StaticResource Studio.Brush.Text4}"
+                             TextWrapping="Wrap" />
+                </DockPanel>
+              </StackPanel>
+
+              <StackPanel Visibility="{Binding HasSelectedNode, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}"
+                          HorizontalAlignment="Center"
+                          Margin="0,22,0,16">
+                <controls:StudioIcon IconKey="Node" Width="26" Height="26" Foreground="#FF46515E" HorizontalAlignment="Center" />
+                <TextBlock Text="尚无当前结果 · 未选择节点"
+                           Margin="0,7,0,0"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource Studio.Brush.Text2}"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="在流程画布单击节点查看其输出端口定义；真实执行结果将在执行服务接入后显示，不展示模拟数据。"
+                           Margin="0,4,0,0"
+                           FontSize="10"
+                           Foreground="{StaticResource Studio.Brush.Text3}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           MaxWidth="360" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- 历史结果（无执行历史空态） -->
+        <Grid Grid.Row="1" Visibility="{Binding IsHistoryResultTab, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+            <controls:StudioIcon IconKey="Flow" Width="26" Height="26" Foreground="#FF46515E" HorizontalAlignment="Center" />
+            <TextBlock Text="暂无执行历史"
+                       Margin="0,7,0,0"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource Studio.Brush.Text2}"
+                       HorizontalAlignment="Center" />
+            <TextBlock Text="执行记录将在流程执行服务接入后，按执行序号、时间与模块数据列出；当前不展示模拟历史。"
+                       Margin="0,4,0,0"
+                       FontSize="10"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       MaxWidth="360" />
+          </StackPanel>
+        </Grid>
+
+        <!-- 帮助（真实操作说明，非运行结果） -->
+        <Grid Grid.Row="1" Visibility="{Binding IsHelpResultTab, Converter={StaticResource BoolToVisibility}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="12,9" MaxWidth="640" HorizontalAlignment="Left">
+              <TextBlock Text="Veyora Vision 工作台使用说明" FontSize="12" FontWeight="Bold" Foreground="White" Margin="0,0,0,4" />
+              <TextBlock FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,6"
+                         Text="文件：工具栏「新建」创建 v3（永久节点 ID）工程；「打开」读取 .VY 单文件工程；「导入旧工程」只读打开旧 *.rvproj.json 并在内存升级为 v3，原件不改写；「保存 / 另存为」写出 .VY 单文件。存在未保存改动时，新建/打开/导入/关闭前会询问保存、不保存或取消。" />
+              <TextBlock FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,6"
+                         Text="布局：拖动左流程区与右图像区之间的分隔条可调整宽度，双击分隔条复位；「均衡编辑」左右 50/50 且结果区位于图像下方，「大图调试」左侧 36%、右侧 64% 且结果区变为右侧调试侧栏。" />
+              <TextBlock FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,6"
+                         Text="画布：单击节点选中并联动右侧结果与面包屑；双击节点打开只读参数浮窗（显示节点真实参数与输出端口，B-2 编辑器尚未实现）；拖动节点可调整布局并写入 studio.layout，滚轮缩放、拖动空白平移并保存视口；单击空白取消选择，Esc 关闭参数浮窗。" />
+              <TextBlock FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text3}" TextWrapping="Wrap" LineHeight="17"
+                         Text="数据口径：当前首批未接入执行与采集服务，图像区、模块结果、当前结果与历史结果均显示空态，不展示任何模拟成功或模拟数值。含未安装扩展（如 6418 专用工具/工站数据）的旧工程仅允许只读查看并明确提示，禁止升级、编辑与保存，以免破坏引用。" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

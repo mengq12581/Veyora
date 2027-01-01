@@ -82,7 +82,72 @@ namespace Veyora.Tests.Station6418.Verification
     [TestClass, DoNotParallelize]
     public sealed class StationArchiveConcurrencyTests
     {
-        private const string RootBase = @"E:\jst\6418-bot-work\tmp\";
+        private static string RootBase => Environment.GetEnvironmentVariable("VEYORA_ARCHIVE_TEST_ROOT")
+            ?? @"E:\jst\6418-bot-work\tmp\";
+
+        [TestMethod]
+        public async Task QueryBeforeFirstSchemaCommitReturnsEmptyWithoutCreatingDatabase()
+        {
+            string root = Path.Combine(RootBase, "archive-init-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var archive = new TraceArchiveService(root);
+                string path = Path.Combine(root, "history.db");
+                var missing = await archive.QueryRunsAsync(AllRunsFilter(), CancellationToken.None);
+                Assert.IsTrue(missing.IsSuccess, missing.Message);
+                Assert.AreEqual(0, missing.Value.Count);
+                Assert.IsFalse(File.Exists(path));
+
+                Directory.CreateDirectory(root);
+                // 保持首个写连接打开，精确停在建文件与建表之间。
+                using (SafeSqliteHandle.Open(path))
+                {
+                    Assert.IsTrue(File.Exists(path));
+                    var initial = await archive.QueryRunsAsync(AllRunsFilter(), CancellationToken.None);
+                    Assert.IsTrue(initial.IsSuccess, initial.Message);
+                    Assert.AreEqual(0, initial.Value.Count);
+                    Assert.AreEqual(0L, new FileInfo(path).Length);
+                    var canceled = await archive.QueryRunsAsync(AllRunsFilter(), new CancellationToken(true));
+                    Assert.AreEqual(OperationFailureKind.UserCanceled, canceled.FailureKind);
+                }
+            }
+            finally
+            {
+                SubPagesPaths.DeleteDirectoryRobustly(root);
+            }
+        }
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern int sqlite3_exec(SafeSqliteHandle db, string sql, IntPtr callback, IntPtr state, IntPtr error);
+
+        [TestMethod]
+        public async Task QueryReportsMissingRunsInExistingDatabaseAndCorruptFile()
+        {
+            string root = Path.Combine(RootBase, "archive-invalid-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(root);
+                string path = Path.Combine(root, "history.db");
+                var archive = new TraceArchiveService(root);
+                using (var db = SafeSqliteHandle.Open(path))
+                {
+                    Assert.AreEqual(0, sqlite3_exec(db, "CREATE TABLE other(id TEXT)", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+                }
+
+                var missing = await archive.QueryRunsAsync(AllRunsFilter(), CancellationToken.None);
+                Assert.IsFalse(missing.IsSuccess);
+                StringAssert.Contains(missing.Message, "no such table: runs");
+
+                File.WriteAllText(path, "broken SQLite file");
+                var corrupt = await archive.QueryRunsAsync(AllRunsFilter(), CancellationToken.None);
+                Assert.IsFalse(corrupt.IsSuccess);
+                StringAssert.Contains(corrupt.Message, "not a database");
+            }
+            finally
+            {
+                SubPagesPaths.DeleteDirectoryRobustly(root);
+            }
+        }
 
         private static TraceQueryFilter AllRunsFilter()
             => new TraceQueryFilter(new DateTime(2026, 12, 1), new DateTime(2027, 1, 1), pageSize: -1);
@@ -162,6 +227,16 @@ namespace Veyora.Tests.Station6418.Verification
                 var final = await new TraceArchiveService(root).QueryRunsAsync(AllRunsFilter(), CancellationToken.None);
                 Assert.IsTrue(final.IsSuccess, final.Message);
                 Assert.AreEqual(writers * runsPerWriter, final.Value.Count);
+                var expectedSerials = new List<string>();
+                for (int w = 0; w < writers; w++)
+                {
+                    for (int i = 0; i < runsPerWriter; i++)
+                    {
+                        expectedSerials.Add("SN-W" + w + "-" + i);
+                    }
+                }
+
+                CollectionAssert.AreEquivalent(expectedSerials, final.Value.Select(row => row.Serial).ToList());
             }
             finally
             {
