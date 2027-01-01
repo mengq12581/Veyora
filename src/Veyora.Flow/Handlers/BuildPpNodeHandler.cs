@@ -74,7 +74,7 @@ namespace Veyora.Flow
                     "节点 " + request.NodeName + " 点点计算结果包含非有限数。"));
             }
 
-            string nodeName = request.Node.Name;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<double>(nodeName, "MidX", measurement.MidXPx);
             request.DataBus.Set<double>(nodeName, "MidY", measurement.MidYPx);
             request.DataBus.Set<double>(nodeName, "DeltaX", measurement.DeltaXPx);

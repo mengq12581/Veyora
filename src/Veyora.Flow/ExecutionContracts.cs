@@ -79,9 +79,11 @@ namespace Veyora.Flow
             bool isEnabled,
             OperationResult result,
             double elapsedMs,
-            bool? conditionOutcome)
+            bool? conditionOutcome,
+            string nodeId = null)
         {
             NodeName = nodeName ?? string.Empty;
+            NodeId = nodeId ?? string.Empty;
             ToolTypeId = toolTypeId ?? string.Empty;
             WasExecuted = wasExecuted;
             IsEnabled = isEnabled;
@@ -90,8 +92,11 @@ namespace Veyora.Flow
             ConditionOutcome = conditionOutcome;
         }
 
-        /// <summary>节点名。</summary>
+        /// <summary>节点显示名（log/界面展示；不保证作为身份键）。</summary>
         public string NodeName { get; }
+
+        /// <summary>节点持久 ID（schemaVersion 3）；legacy 流程为空字符串。</summary>
+        public string NodeId { get; }
 
         /// <summary>稳定工具类型标识。</summary>
         public string ToolTypeId { get; }
@@ -152,7 +157,8 @@ namespace Veyora.Flow
         }
 
         /// <summary>
-        /// 按节点名查找最近一次报告；同名节点多次执行时返回最后一条。
+        /// 按节点显示名查找最近一次报告；未命中时兼容节点 ID、<c>@ID</c> 引用形式与 <c>@ID:端口</c> 形式。
+        /// 同名节点多次执行时返回最后一条。
         /// </summary>
         public bool TryGetNodeReport(string nodeName, out NodeExecutionReport report)
         {
@@ -165,6 +171,46 @@ namespace Veyora.Flow
             for (int i = _nodeReports.Length - 1; i >= 0; i--)
             {
                 if (string.Equals(_nodeReports[i].NodeName, nodeName, StringComparison.Ordinal))
+                {
+                    report = _nodeReports[i];
+                    return true;
+                }
+            }
+
+            string candidateId = nodeName;
+            if (candidateId.Length > 0 && candidateId[0] == NodeIds.ReferencePrefix)
+            {
+                candidateId = candidateId.Substring(1);
+            }
+
+            int colon = candidateId.IndexOf(':');
+            if (colon > 0)
+            {
+                candidateId = candidateId.Substring(0, colon);
+            }
+
+            return TryGetNodeReportById(candidateId, out report);
+        }
+
+        /// <summary>按节点持久 ID（兼容 <c>@ID</c> 前缀形式）查找最近一次报告。</summary>
+        public bool TryGetNodeReportById(string nodeId, out NodeExecutionReport report)
+        {
+            report = null;
+            if (string.IsNullOrWhiteSpace(nodeId))
+            {
+                return false;
+            }
+
+            string candidate = nodeId.Trim();
+            if (candidate.Length > 1 && candidate[0] == NodeIds.ReferencePrefix)
+            {
+                candidate = candidate.Substring(1);
+            }
+
+            for (int i = _nodeReports.Length - 1; i >= 0; i--)
+            {
+                if (!string.IsNullOrEmpty(_nodeReports[i].NodeId)
+                    && string.Equals(_nodeReports[i].NodeId, candidate, StringComparison.Ordinal))
                 {
                     report = _nodeReports[i];
                     return true;
@@ -242,10 +288,22 @@ namespace Veyora.Flow
         /// <summary>注入时钟。</summary>
         public IClock Clock { get; }
 
-        /// <summary>当前节点名快捷属性。</summary>
+        /// <summary>当前节点显示名快捷属性（用于错误消息/日志与覆盖表键）。</summary>
         public string NodeName
         {
             get { return Node == null ? string.Empty : Node.Name; }
+        }
+
+        /// <summary>当前节点持久 ID（legacy 流程为空字符串）。</summary>
+        public string NodeId
+        {
+            get { return Node == null ? string.Empty : (Node.Id ?? string.Empty); }
+        }
+
+        /// <summary>当前节点运行时键：ID 模式为节点 ID，legacy 流程回退显示名；处理器发布数据总线必须使用该键。</summary>
+        public string RuntimeNodeKey
+        {
+            get { return FlowNodeIdentity.GetRuntimeKey(Node); }
         }
     }
 

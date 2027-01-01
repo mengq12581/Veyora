@@ -95,7 +95,7 @@ namespace Veyora.Platform.FlowAdapters
             string baseDir = PlatformFlowHelpers.ResolveBaseDirectory(request.Overrides, _projectBaseDirectory);
             string fullModelPath = PlatformFlowHelpers.ResolvePath(modelPath, baseDir);
             MatchingModelKind kind = ResolveModelKind(parameters.ModelType);
-            OperationResult<HHandle> borrowedModel = _modelCache.Borrow(fullModelPath, kind);
+            var borrowedModel = _modelCache.Rent(fullModelPath, kind);
             if (!borrowedModel.IsSuccess)
             {
                 return Task.FromResult(OperationResult.Fail(
@@ -104,37 +104,42 @@ namespace Veyora.Platform.FlowAdapters
                     "节点 " + request.NodeName + " 加载模板失败：" + borrowedModel.Message));
             }
 
-            bool useLegacyDefaults = true;
-            bool overrideLegacyDefaults;
-            if (request.Overrides.TryGetNodeOverride<bool>(request.NodeName, "useLegacyLoadedDefaults", out overrideLegacyDefaults))
+            OperationResult<MatchingResult> matched;
+            using (var lease = borrowedModel.Value)
             {
-                useLegacyDefaults = overrideLegacyDefaults;
+                bool useLegacyDefaults = true;
+                bool overrideLegacyDefaults;
+                if (request.Overrides.TryGetNodeOverride<bool>(request.NodeName, "useLegacyLoadedDefaults", out overrideLegacyDefaults))
+                {
+                    useLegacyDefaults = overrideLegacyDefaults;
+                }
+
+                double originPhi = parameters.OriginCoord != null ? parameters.OriginCoord.Phi : 0.0;
+                var searchShape = new Rectangle1RoiShape(
+                    searchRoi.Name,
+                    searchRoi.Row1,
+                    searchRoi.Column1,
+                    searchRoi.Row2,
+                    searchRoi.Column2);
+
+                var findRequest = new MatchingFindRequest(
+                    searchShape,
+                    originPhi,
+                    parameters.MinScore,
+                    parameters.MatchCount > 0 ? parameters.MatchCount : 1,
+                    parameters.MaxOverlap,
+                    parameters.GreedDeg,
+                    legacyFourDecimalRounding: true,
+                    useLegacyLoadedDefaults: useLegacyDefaults,
+                    startDeg: parameters.StartPhiDeg,
+                    endDeg: parameters.EndPhiDeg,
+                    minScale: parameters.MinScale,
+                    maxScale: parameters.MaxScale,
+                    levels: parameters.StartLevels);
+
+                matched = _matchingService.FindModel(image, lease.Value, findRequest);
             }
 
-            double originPhi = parameters.OriginCoord != null ? parameters.OriginCoord.Phi : 0.0;
-            var searchShape = new Rectangle1RoiShape(
-                searchRoi.Name,
-                searchRoi.Row1,
-                searchRoi.Column1,
-                searchRoi.Row2,
-                searchRoi.Column2);
-
-            var findRequest = new MatchingFindRequest(
-                searchShape,
-                originPhi,
-                parameters.MinScore,
-                parameters.MatchCount > 0 ? parameters.MatchCount : 1,
-                parameters.MaxOverlap,
-                parameters.GreedDeg,
-                legacyFourDecimalRounding: true,
-                useLegacyLoadedDefaults: useLegacyDefaults,
-                startDeg: parameters.StartPhiDeg,
-                endDeg: parameters.EndPhiDeg,
-                minScale: parameters.MinScale,
-                maxScale: parameters.MaxScale,
-                levels: parameters.StartLevels);
-
-            OperationResult<MatchingResult> matched = _matchingService.FindModel(image, borrowedModel.Value, findRequest);
             if (!matched.IsSuccess)
             {
                 OperationFailureKind failureKind = matched.FailureKind == OperationFailureKind.ValidationError
@@ -147,7 +152,7 @@ namespace Veyora.Platform.FlowAdapters
             }
 
             MatchingResult value = matched.Value;
-            string nodeName = request.NodeName;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<ImagePosePx>(nodeName, PlatformFlowPorts.Coord, value.MatchedPosePx);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.X, value.MatchedPosePx.ColumnPx);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Y, value.MatchedPosePx.RowPx);

@@ -72,7 +72,7 @@ namespace Veyora.Flow
                     "节点 " + request.NodeName + " 计算结果为非有限数。"));
             }
 
-            request.DataBus.Set<double>(request.Node.Name, "Result", result);
+            request.DataBus.Set<double>(request.RuntimeNodeKey, "Result", result);
             if (!string.IsNullOrWhiteSpace(parameters.OutputVariable))
             {
                 request.Variables.SetNumber(parameters.OutputVariable.Trim(), result);

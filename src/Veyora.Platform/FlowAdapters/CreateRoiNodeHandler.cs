@@ -121,7 +121,7 @@ namespace Veyora.Platform.FlowAdapters
             CreateRoiResult value = created.Value;
             try
             {
-                string nodeName = request.NodeName;
+                string nodeName = request.RuntimeNodeKey;
                 request.DataBus.Set<HalconObjectGuard<HImage>>(
                     nodeName,
                     PlatformFlowPorts.Roi,

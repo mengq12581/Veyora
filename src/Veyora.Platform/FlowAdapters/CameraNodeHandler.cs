@@ -126,7 +126,7 @@ namespace Veyora.Platform.FlowAdapters
             try
             {
                 guard.Value.GetImageSize(out int width, out int height);
-                string nodeName = request.NodeName;
+                string nodeName = request.RuntimeNodeKey;
                 request.DataBus.Set<HalconObjectGuard<HImage>>(nodeName, PlatformFlowPorts.Image, guard, takeOwnership: true);
                 request.DataBus.Set<CapturedFrameInfo>(nodeName, PlatformFlowPorts.FrameInfo, frame.Metadata);
                 request.DataBus.Set<string>(nodeName, PlatformFlowPorts.SourcePath, frame.SourceFilePath ?? string.Empty);

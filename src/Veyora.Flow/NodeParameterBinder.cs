@@ -976,8 +976,10 @@ namespace Veyora.Flow
         private static OperationResult<T> BindingFailure<T>(ProjectNode node, Exception ex)
         {
             string nodeName = node == null ? string.Empty : node.Name;
-            string detail = ex is ParameterBindingException ? ex.Message : ex.GetType().Name + ": " + ex.Message;
-            return OperationResult<T>.Fail(OperationFailureKind.ValidationError, "PARAM_BINDING_FAILED",
+            ParameterBindingException bindingError = ex as ParameterBindingException;
+            string errorCode = bindingError != null ? bindingError.ErrorCode : "PARAM_BINDING_FAILED";
+            string detail = bindingError != null ? ex.Message : ex.GetType().Name + ": " + ex.Message;
+            return OperationResult<T>.Fail(OperationFailureKind.ValidationError, errorCode,
                 "节点 " + nodeName + " 参数绑定失败: " + detail);
         }
 
@@ -993,6 +995,7 @@ namespace Veyora.Flow
                 _nodeName = node.Name ?? string.Empty;
                 _parameters = node.Parameters;
                 _overrides = overrides ?? FlowRunOverrides.Empty;
+                NodeReferenceSchema.ValidateNodeReferences(node, _overrides);
             }
 
             /// <summary>读取标量原始值（覆盖优先），JSON null 与缺失均视为未提供。</summary>
@@ -1551,8 +1554,16 @@ namespace Veyora.Flow
     internal sealed class ParameterBindingException : Exception
     {
         public ParameterBindingException(string message)
-            : base(message)
+            : this("PARAM_BINDING_FAILED", message)
         {
         }
+
+        public ParameterBindingException(string errorCode, string message)
+            : base(message)
+        {
+            ErrorCode = string.IsNullOrWhiteSpace(errorCode) ? "PARAM_BINDING_FAILED" : errorCode;
+        }
+
+        public string ErrorCode { get; }
     }
 }

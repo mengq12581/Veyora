@@ -88,7 +88,7 @@ namespace Veyora.Platform.FlowAdapters
             }
 
             MeasureCalibResult value = result.Value;
-            string nodeName = request.NodeName;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleX, value.ScaleXMmPerPx);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleY, value.ScaleYMmPerPx);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Rms, value.RmsPx);

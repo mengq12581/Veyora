@@ -156,56 +156,179 @@ namespace Veyora.Halcon
         }
     }
 
-    /// <summary>项目会话拥有模型，所有借用结束后由会话释放。</summary>
+    /// <summary>项目会话按绝对路径和模型种类缓存句柄。替换文件成功后须显式失效。</summary>
     public sealed class HalconModelCache : IDisposable
     {
-        private readonly Dictionary<string, HalconHandleGuard<HHandle>> _models = new Dictionary<string, HalconHandleGuard<HHandle>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Dictionary<MatchingModelKind, Entry>> _models =
+            new Dictionary<string, Dictionary<MatchingModelKind, Entry>>(StringComparer.OrdinalIgnoreCase);
 
-        private readonly HalconResourceBag _owners = new HalconResourceBag();
-
+        private readonly List<Entry> _retiredBorrows = new List<Entry>();
         private bool _closed;
 
+        private sealed class Entry
+        {
+            public Entry(HalconHandleGuard<HHandle> guard)
+            {
+                Guard = guard;
+            }
+
+            public HalconHandleGuard<HHandle> Guard { get; }
+            public int LeaseCount { get; set; }
+            public bool IsBorrowed { get; set; }
+            public bool IsRetired { get; set; }
+        }
+
+        /// <summary>调用方用 using 覆盖整个算子调用，不得自行释放句柄或在归还后访问。</summary>
+        public sealed class ModelLease : IDisposable
+        {
+            private Action _release;
+            private readonly HHandle _value;
+
+            internal ModelLease(HHandle value, Action release)
+            {
+                _value = value;
+                _release = release;
+            }
+
+            public HHandle Value => Volatile.Read(ref _release) != null
+                ? _value : throw new ObjectDisposedException(nameof(ModelLease));
+
+            public void Dispose()
+            {
+                Interlocked.Exchange(ref _release, null)?.Invoke();
+            }
+        }
+
+        /// <summary>兼容旧调用方。裸借用没有归还通知，该代句柄至少保留到会话关闭。</summary>
         public OperationResult<HHandle> Borrow(string path, MatchingModelKind kind)
         {
+            return Acquire(path, kind, entry =>
+            {
+                entry.IsBorrowed = true;
+                return entry.Guard.Value;
+            });
+        }
+
+        /// <summary>新调用方按次租用。失效或关闭不影响在途租约。</summary>
+        public OperationResult<ModelLease> Rent(string path, MatchingModelKind kind)
+        {
+            return Acquire(path, kind, entry =>
+            {
+                var lease = new ModelLease(entry.Guard.Value, () => Release(entry));
+                entry.LeaseCount++;
+                return lease;
+            });
+        }
+
+        private OperationResult<T> Acquire<T>(string path, MatchingModelKind kind, Func<Entry, T> acquire)
+        {
             if (string.IsNullOrWhiteSpace(path))
-                return OperationResult<HHandle>.Fail(OperationFailureKind.ValidationError, "MODEL_PATH_EMPTY", "模板路径为空。");
+                return OperationResult<T>.Fail(OperationFailureKind.ValidationError, "MODEL_PATH_EMPTY", "模板路径为空。");
 
             try
             {
+                string fullPath = Path.GetFullPath(path);
                 lock (_models)
                 {
                     if (_closed)
                         throw new ObjectDisposedException(nameof(HalconModelCache));
-                    var key = kind + "|" + Path.GetFullPath(path);
-                    if (!_models.TryGetValue(key, out var guard))
+
+                    _models.TryGetValue(fullPath, out var kinds);
+                    if (kinds == null || !kinds.TryGetValue(kind, out var entry))
                     {
-                        var loaded = new MatchingService().LoadModel(path, kind);
+                        var loaded = new MatchingService().LoadModel(fullPath, kind);
                         if (!loaded.IsSuccess)
-                            return OperationResult<HHandle>.Fail(loaded.FailureKind, loaded.ErrorCode, loaded.Message);
-                        guard = _owners.Own(loaded.Value);
-                        _models.Add(key, guard);
+                            return OperationResult<T>.Fail(loaded.FailureKind, loaded.ErrorCode, loaded.Message);
+
+                        if (kinds == null)
+                        {
+                            kinds = new Dictionary<MatchingModelKind, Entry>();
+                            _models.Add(fullPath, kinds);
+                        }
+
+                        entry = new Entry(loaded.Value);
+                        kinds.Add(kind, entry);
                     }
 
-                    return OperationResult<HHandle>.Ok(guard.Value);
+                    return OperationResult<T>.Ok(acquire(entry));
                 }
             }
             catch (ArgumentException ex)
             {
-                return OperationResult<HHandle>.FromException(ex, "借用模板", OperationFailureKind.ValidationError);
+                return OperationResult<T>.FromException(ex, "借用模板", OperationFailureKind.ValidationError);
             }
             catch (Exception ex)
             {
-                return OperationResult<HHandle>.FromException(ex, "借用模板");
+                return OperationResult<T>.FromException(ex, "借用模板");
             }
+        }
+
+        /// <summary>移除该路径所有种类的当前代。未缓存或已关闭时返回 false。</summary>
+        public bool Invalidate(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("模板路径为空。", nameof(path));
+
+            string fullPath = Path.GetFullPath(path);
+            using (var cleanup = new HalconResourceBag())
+            {
+                lock (_models)
+                {
+                    if (!_models.TryGetValue(fullPath, out var kinds))
+                        return false;
+
+                    _models.Remove(fullPath);
+                    foreach (var entry in kinds.Values)
+                        Retire(entry, cleanup);
+                }
+            }
+
+            return true;
+        }
+
+        // 仅在锁内移交所有权。原生释放在锁外执行，旧代归还不再按路径查找新代。
+        private void Retire(Entry entry, HalconResourceBag cleanup)
+        {
+            entry.IsRetired = true;
+            if (entry.IsBorrowed && !_closed)
+                _retiredBorrows.Add(entry);
+            else if (entry.LeaseCount == 0)
+                cleanup.Own(entry.Guard);
+        }
+
+        private void Release(Entry entry)
+        {
+            lock (_models)
+            {
+                entry.LeaseCount--;
+                if (entry.LeaseCount != 0 || !entry.IsRetired || (entry.IsBorrowed && !_closed))
+                    return;
+            }
+
+            entry.Guard.Dispose();
         }
 
         public void Dispose()
         {
-            lock (_models)
+            using (var cleanup = new HalconResourceBag())
             {
-                _closed = true;
-                _models.Clear();
-                _owners.Dispose();
+                lock (_models)
+                {
+                    if (_closed)
+                        return;
+
+                    _closed = true;
+                    foreach (var kinds in _models.Values)
+                    {
+                        foreach (var entry in kinds.Values)
+                            Retire(entry, cleanup);
+                    }
+
+                    _models.Clear();
+                    foreach (var entry in _retiredBorrows)
+                        Retire(entry, cleanup);
+                    _retiredBorrows.Clear();
+                }
             }
         }
     }

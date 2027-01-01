@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,7 +23,10 @@ namespace Veyora.Flow
         private readonly TypedDataBus _bus = new TypedDataBus();
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private volatile RuntimeVariableTable _variables = RuntimeVariableTable.CloneFrom(null);
-        private int _disposed;
+        private const int Idle = 0;
+        private const int Running = 1;
+        private const int Closed = 2;
+        private int _state;
 
         /// <summary>
         /// 创建流程执行器。
@@ -62,7 +66,7 @@ namespace Veyora.Flow
             FlowExecutionOptions options,
             CancellationToken ct)
         {
-            if (Volatile.Read(ref _disposed) != 0)
+            if (Volatile.Read(ref _state) == Closed)
             {
                 throw new ObjectDisposedException(nameof(FlowExecutor));
             }
@@ -88,18 +92,32 @@ namespace Veyora.Flow
                 return OperationResult<FlowRunReport>.Canceled("流程执行已取消。");
             }
 
-            IVeyoraLogger flowLogger = CreateFlowLogger(sessionId);
+            // 等待者只持有排队资格。与 Dispose 原子交接总线所有权，关闭后不再开新一轮。
+            if (Interlocked.CompareExchange(ref _state, Running, Idle) != Idle)
+            {
+                _gate.Release();
+                throw new ObjectDisposedException(nameof(FlowExecutor));
+            }
+
             try
             {
-                // 等待会话锁期间可能被 Dispose；拿到锁后立刻复查，避免在已释放状态操作总线并被误分类为总线重置失败。
-                if (Volatile.Read(ref _disposed) != 0)
+                IVeyoraLogger flowLogger = CreateFlowLogger(sessionId);
+                NodeIdentitySnapshot identity;
+                try
                 {
-                    throw new ObjectDisposedException(nameof(FlowExecutor));
+                    identity = FlowNodeIdentity.Attach(flow);
+                }
+                catch (Exception ex) when (ex is InvalidDataException || ex is InvalidOperationException || ex is ArgumentException)
+                {
+                    Log(flowLogger, VeyoraLogLevel.Error, "流程 " + flow.Name + " 节点身份无效: " + ex.Message, ex);
+                    return OperationResult<FlowRunReport>.Fail(OperationFailureKind.ValidationError, "FLOW_NODE_IDENTITY_INVALID",
+                        "流程 " + flow.Name + " 节点身份无效: " + ex.Message);
                 }
 
                 try
                 {
                     _bus.ResetCycle();
+                    _bus.BindNodeIdentities(identity);
                 }
                 catch (Exception ex)
                 {
@@ -144,21 +162,38 @@ namespace Veyora.Flow
             }
             finally
             {
-                _gate.Release();
+                try
+                {
+                    if (Interlocked.CompareExchange(ref _state, Idle, Running) == Closed)
+                    {
+                        try
+                        {
+                            _bus.Dispose();
+                        }
+                        catch (Exception disposeEx)
+                        {
+                            // 关闭发生在途时总线接管的资源释放异常不得覆盖本轮执行结果，仅记录日志。
+                            Log(_logger, VeyoraLogLevel.Error, "流程 " + flow.Name + " 在途关闭时释放数据总线异常: " + disposeEx.Message, disposeEx);
+                        }
+                    }
+                }
+                finally
+                {
+                    _gate.Release();
+                }
             }
         }
 
         /// <summary>
-        /// 释放执行器持有的总线资源；可重复调用。
+        /// 停止接收执行请求。空闲时立即释放总线，在途时由该轮退出时释放。
+        /// 不同步等待节点，允许从节点回调内关闭。需要中断本轮时由调用方取消执行令牌。
         /// </summary>
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            if (Interlocked.Exchange(ref _state, Closed) == Idle)
             {
-                return;
+                _bus.Dispose();
             }
-
-            _bus.Dispose();
         }
 
         private IVeyoraLogger CreateFlowLogger(string sessionId)
@@ -295,6 +330,8 @@ namespace Veyora.Flow
                     return;
                 }
 
+                // 跳过/未执行分支必须清空该节点及其子节点上一轮迭代可能残留的总线端口，避免下游误读旧值。
+                _bus.ClearNode(FlowNodeIdentity.GetRuntimeKey(node));
                 AddReport(node, false, node.IsEnabled, OperationResult.Ok("节点未执行。"), 0.0, null);
                 if (depth >= MaxSkipDepth)
                 {
@@ -343,7 +380,8 @@ namespace Veyora.Flow
                     return OperationResult.Ok();
                 }
 
-                _bus.ClearNode(node.Name);
+                string runtimeKey = FlowNodeIdentity.GetRuntimeKey(node);
+                _bus.ClearNode(runtimeKey);
                 IVeyoraLogger nodeLogger = _owner.CreateNodeLogger(_sessionId, node.Name);
                 Stopwatch watch = Stopwatch.StartNew();
                 OperationResult result;
@@ -389,7 +427,7 @@ namespace Veyora.Flow
                 if (string.Equals(node.ToolTypeId, ToolTypeIds.Condition, StringComparison.Ordinal))
                 {
                     bool matched;
-                    if (_bus.TryGet<bool>(node.Name, "Result", out matched))
+                    if (_bus.TryGet<bool>(runtimeKey, "Result", out matched))
                     {
                         conditionOutcome = matched;
                     }
@@ -402,7 +440,7 @@ namespace Veyora.Flow
                         && result.FailureKind == OperationFailureKind.AlgorithmFailed;
                     if (continueForJudge)
                     {
-                        _bus.ClearNode(node.Name);
+                        _bus.ClearNode(runtimeKey);
                         Log(nodeLogger, VeyoraLogLevel.Warn, "节点 " + node.Name + " 算法失败（" + result.ErrorCode
                             + "），已清空端口并按策略继续至末尾判定。");
                     }
@@ -429,7 +467,7 @@ namespace Veyora.Flow
                 double elapsedMs,
                 bool? conditionOutcome)
             {
-                _reports.Add(new NodeExecutionReport(node.Name, node.ToolTypeId, wasExecuted, isEnabled, result, elapsedMs, conditionOutcome));
+                _reports.Add(new NodeExecutionReport(node.Name, node.ToolTypeId, wasExecuted, isEnabled, result, elapsedMs, conditionOutcome, node.Id));
             }
         }
     }

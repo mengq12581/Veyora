@@ -58,7 +58,7 @@ namespace Veyora.Flow
                 return evaluated;
             }
 
-            request.DataBus.Set<bool>(request.Node.Name, "Result", matched);
+            request.DataBus.Set<bool>(request.RuntimeNodeKey, "Result", matched);
             if (request.Logger != null && request.Logger.IsEnabled(VeyoraLogLevel.Debug))
             {
                 request.Logger.Log(VeyoraLogLevel.Debug, "条件求值结果: " + (matched ? "true" : "false"));

@@ -96,8 +96,8 @@ namespace Veyora.Flow
                         "循环 " + request.NodeName + " 超过最大迭代次数 " + parameters.MaxIterations + "。");
                 }
 
-                request.DataBus.Set<double>(request.Node.Name, "Index", current);
-                request.DataBus.Set<double>(request.Node.Name, "Result", current);
+                request.DataBus.Set<double>(request.RuntimeNodeKey, "Index", current);
+                request.DataBus.Set<double>(request.RuntimeNodeKey, "Result", current);
 
                 OperationResult bodyResult = await request.SequenceRunner.ExecuteSequenceAsync(body, ct).ConfigureAwait(false);
                 if (!bodyResult.IsSuccess)

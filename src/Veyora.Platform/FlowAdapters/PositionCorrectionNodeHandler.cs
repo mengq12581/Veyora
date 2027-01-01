@@ -113,7 +113,7 @@ namespace Veyora.Platform.FlowAdapters
             PositionCorrectionResult value = corrected.Value;
             try
             {
-                string nodeName = request.NodeName;
+                string nodeName = request.RuntimeNodeKey;
                 if (value.CorrectedImage != null)
                 {
                     request.DataBus.Set<HalconObjectGuard<HImage>>(

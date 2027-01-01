@@ -88,7 +88,7 @@ namespace Veyora.Platform.FlowAdapters
                 matrix = built.Value;
             }
 
-            string nodeName = request.NodeName;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.Matrix, matrix);
             request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.HomMat2D, matrix);
 

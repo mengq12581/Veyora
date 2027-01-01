@@ -85,7 +85,7 @@ namespace Veyora.Platform.FlowAdapters
             }
 
             LumaCheckResult value = checkedResult.Value;
-            string nodeName = request.NodeName;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Mean, value.MeanGray);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Max, value.MaxGray);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Min, value.MinGray);

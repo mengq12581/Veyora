@@ -23,6 +23,7 @@
 | [ADR-006-offline-migrator.md](adr/ADR-006-offline-migrator.md) | 离线迁移器边界 |
 | [ADR-007-pure-wpf-canvas-without-hcanvas.md](adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) | 纯 WPF 画布（修订 ADR-001） |
 | [ADR-008-platform-seam-and-open-tool-contracts.md](adr/ADR-008-platform-seam-and-open-tool-contracts.md) | 平台 Seam 解耦与开放工具契约 |
+| [ADR-009-node-identity-and-studio-layout.md](adr/ADR-009-node-identity-and-studio-layout.md) | 节点永久 ID、引用迁移与 Studio 布局/视口数据边界（Pre-B1） |
 
 ## 相关入口
 

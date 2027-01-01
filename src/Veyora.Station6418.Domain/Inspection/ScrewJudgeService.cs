@@ -696,7 +696,7 @@ namespace Veyora.Station6418.Domain.Inspection
                 return null;
             }
 
-            return rimNode.Name;
+            return !string.IsNullOrEmpty(rimNode.Id) ? rimNode.Id : rimNode.Name;
         }
 
         internal static Dictionary<string, ProjectNode> BuildUpstreamNodeMap(ProjectFlow<StationData> flow)
@@ -707,7 +707,17 @@ namespace Veyora.Station6418.Domain.Inspection
                 return map;
             }
 
-            CollectNodesUntilScrewResult(flow.Nodes, map);
+            bool idMode = false;
+            foreach (ProjectNode node in FlowNodeIdentity.WalkNodes(flow.Nodes))
+            {
+                if (node != null && !string.IsNullOrEmpty(node.Id))
+                {
+                    idMode = true;
+                    break;
+                }
+            }
+
+            CollectNodesUntilScrewResult(flow.Nodes, map, idMode);
             return map;
         }
 
@@ -716,7 +726,7 @@ namespace Veyora.Station6418.Domain.Inspection
             return color == ScrewColor.Black ? "黑色" : "银色";
         }
 
-        private static bool CollectNodesUntilScrewResult(List<ProjectNode> nodes, Dictionary<string, ProjectNode> map)
+        private static bool CollectNodesUntilScrewResult(List<ProjectNode> nodes, Dictionary<string, ProjectNode> map, bool idMode)
         {
             if (nodes == null)
             {
@@ -736,7 +746,16 @@ namespace Veyora.Station6418.Domain.Inspection
                     return true;
                 }
 
-                if (!string.IsNullOrEmpty(node.Name))
+                if (idMode)
+                {
+                    // v3 只按永久节点 ID 建索引，避免显示名恰为旧 ID 的新节点占用已删节点键造成静默错绑。
+                    if (!string.IsNullOrEmpty(node.Id))
+                    {
+                        map[node.Id] = node;
+                        map["@" + node.Id] = node;
+                    }
+                }
+                else if (!string.IsNullOrEmpty(node.Name))
                 {
                     map[node.Name] = node;
                 }
@@ -744,8 +763,8 @@ namespace Veyora.Station6418.Domain.Inspection
                 ConditionBlockNode condition = node as ConditionBlockNode;
                 if (condition != null)
                 {
-                    if (CollectNodesUntilScrewResult(condition.Then, map)
-                        || CollectNodesUntilScrewResult(condition.Else, map))
+                    if (CollectNodesUntilScrewResult(condition.Then, map, idMode)
+                        || CollectNodesUntilScrewResult(condition.Else, map, idMode))
                     {
                         return true;
                     }
@@ -753,7 +772,7 @@ namespace Veyora.Station6418.Domain.Inspection
                 else
                 {
                     LoopBlockNode loop = node as LoopBlockNode;
-                    if (loop != null && CollectNodesUntilScrewResult(loop.Body, map))
+                    if (loop != null && CollectNodesUntilScrewResult(loop.Body, map, idMode))
                     {
                         return true;
                     }

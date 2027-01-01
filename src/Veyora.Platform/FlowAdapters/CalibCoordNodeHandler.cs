@@ -67,7 +67,7 @@ namespace Veyora.Platform.FlowAdapters
             }
 
             NinePointCalibResult value = result.Value;
-            string nodeName = request.NodeName;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<AffineMatrix2D>(nodeName, PlatformFlowPorts.PixelToRobotMat, value.PixelToRobotMat);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Rms, value.Rms);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.ScaleX, value.ScaleX);

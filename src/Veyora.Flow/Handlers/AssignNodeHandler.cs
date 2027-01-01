@@ -53,7 +53,7 @@ namespace Veyora.Flow
                     request.Variables.SetNumber(parameters.Target.Trim(), legacyResult);
                 }
 
-                request.DataBus.Set<double>(request.Node.Name, "Result", legacyResult);
+                request.DataBus.Set<double>(request.RuntimeNodeKey, "Result", legacyResult);
                 return Task.FromResult(OperationResult.Ok());
             }
 
@@ -174,7 +174,7 @@ namespace Veyora.Flow
             }
 
             request.Variables.SetNumber(parameters.Target.Trim(), value);
-            request.DataBus.Set<double>(request.Node.Name, "Result", value);
+            request.DataBus.Set<double>(request.RuntimeNodeKey, "Result", value);
             return OperationResult.Ok();
         }
 
@@ -216,7 +216,7 @@ namespace Veyora.Flow
             }
 
             request.Variables.SetInteger(parameters.Target.Trim(), value);
-            request.DataBus.Set<long>(request.Node.Name, "Result", value);
+            request.DataBus.Set<long>(request.RuntimeNodeKey, "Result", value);
             return OperationResult.Ok();
         }
 
@@ -251,7 +251,7 @@ namespace Veyora.Flow
             }
 
             request.Variables.SetFlag(parameters.Target.Trim(), value);
-            request.DataBus.Set<bool>(request.Node.Name, "Result", value);
+            request.DataBus.Set<bool>(request.RuntimeNodeKey, "Result", value);
             return OperationResult.Ok();
         }
 
@@ -286,7 +286,7 @@ namespace Veyora.Flow
             }
 
             request.Variables.SetText(parameters.Target.Trim(), value ?? string.Empty);
-            request.DataBus.Set<string>(request.Node.Name, "Result", value ?? string.Empty);
+            request.DataBus.Set<string>(request.RuntimeNodeKey, "Result", value ?? string.Empty);
             return OperationResult.Ok();
         }
 

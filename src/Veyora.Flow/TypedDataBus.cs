@@ -13,12 +13,74 @@ namespace Veyora.Flow
         private readonly object _sync = new object();
         private readonly Dictionary<BusKey, BusEntry> _entries = new Dictionary<BusKey, BusEntry>();
         private readonly List<IDisposable> _owned = new List<IDisposable>();
+        private Dictionary<string, string> _nodeAliases;
         private bool _disposed;
 
         /// <summary>
         /// 当前会话绑定的变量表；供链接解析识别变量引用。
         /// </summary>
         public RuntimeVariableTable Variables { get; set; }
+
+        /// <summary>
+        /// 绑定流程节点身份别名：显示名、节点 ID 与 <c>@ID</c> 统一归一化到规范运行时键（ID 优先，legacy 回退显示名）。
+        /// 每轮执行开始前由执行器重新绑定，避免改名或复制后旧键残留。
+        /// </summary>
+        public void BindNodeIdentities(NodeIdentitySnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (ProjectNode node in snapshot.Nodes)
+            {
+                if (node == null)
+                {
+                    continue;
+                }
+
+                string canonical = snapshot.GetRuntimeKey(node);
+                AddAlias(aliases, node.Name, canonical);
+                if (!string.IsNullOrEmpty(node.Id))
+                {
+                    AddAlias(aliases, node.Id, canonical);
+                    AddAlias(aliases, NodeIds.ReferencePrefix + node.Id, canonical);
+                }
+            }
+
+            lock (_sync)
+            {
+                _nodeAliases = aliases;
+            }
+        }
+
+        private static void AddAlias(Dictionary<string, string> aliases, string alias, string canonical)
+        {
+            if (string.IsNullOrEmpty(alias) || string.IsNullOrEmpty(canonical))
+            {
+                return;
+            }
+
+            string existing;
+            if (aliases.TryGetValue(alias, out existing) && !string.Equals(existing, canonical, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("NODE_ALIAS_CONFLICT: 节点身份别名冲突：" + alias);
+            }
+
+            aliases[alias] = canonical;
+        }
+
+        private string ResolveNodeKeyLocked(string key)
+        {
+            if (string.IsNullOrEmpty(key) || _nodeAliases == null)
+            {
+                return key;
+            }
+
+            string canonical;
+            return _nodeAliases.TryGetValue(key, out canonical) ? canonical : key;
+        }
 
         /// <summary>
         /// 写入节点端口值。若同一键此前保存了由总线接管的可释放对象，则先释放旧对象避免泄漏。
@@ -32,7 +94,7 @@ namespace Veyora.Flow
             lock (_sync)
             {
                 ThrowIfDisposed();
-                BusKey key = new BusKey(nodeName, portName);
+                BusKey key = new BusKey(ResolveNodeKeyLocked(nodeName), portName);
                 BusEntry existing;
                 if (_entries.TryGetValue(key, out existing) && existing.Owned)
                 {
@@ -86,9 +148,10 @@ namespace Veyora.Flow
             lock (_sync)
             {
                 ThrowIfDisposed();
+                string canonical = ResolveNodeKeyLocked(nodeName);
                 foreach (BusKey key in _entries.Keys)
                 {
-                    if (string.Equals(key.NodeName, nodeName, StringComparison.Ordinal))
+                    if (string.Equals(key.NodeName, canonical, StringComparison.Ordinal))
                     {
                         names.Add(key.PortName);
                     }
@@ -110,11 +173,12 @@ namespace Veyora.Flow
             lock (_sync)
             {
                 ThrowIfDisposed();
+                string canonical = ResolveNodeKeyLocked(nodeName);
 
                 List<BusKey> keys = null;
                 foreach (BusKey key in _entries.Keys)
                 {
-                    if (string.Equals(key.NodeName, nodeName, StringComparison.Ordinal))
+                    if (string.Equals(key.NodeName, canonical, StringComparison.Ordinal))
                     {
                         if (keys == null)
                         {
@@ -297,6 +361,7 @@ namespace Veyora.Flow
                 }
 
                 _disposed = true;
+                _nodeAliases = null;
             }
 
             ResetCore();
@@ -361,7 +426,7 @@ namespace Veyora.Flow
                 }
 
                 BusEntry entry;
-                if (!_entries.TryGetValue(new BusKey(nodeName, portName), out entry))
+                if (!_entries.TryGetValue(new BusKey(ResolveNodeKeyLocked(nodeName), portName), out entry))
                 {
                     return false;
                 }

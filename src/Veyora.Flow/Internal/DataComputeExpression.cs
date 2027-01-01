@@ -466,7 +466,7 @@ namespace Veyora.Flow
 
         private static bool IsIdentifierStart(char c)
         {
-            return char.IsLetter(c) || c == '_' || c == '$';
+            return char.IsLetter(c) || c == '_' || c == '$' || c == NodeIds.ReferencePrefix;
         }
 
         private static bool IsIdentifierPart(char c)

@@ -1096,8 +1096,22 @@ namespace Veyora.Station6418.Domain.Inspection
                     "流程缺少有效的锁后钉头测圆节点：" + (settings.Head ?? "(空)"));
             }
 
-            string preRim = ScrewJudgeService.TryFindRimNodeName(nodeMap, boreNode);
-            string postRim = ScrewJudgeService.TryFindRimNodeName(nodeMap, headNode);
+            ProjectNode geometryNode = null;
+            string geometryNodeName = settings.Geometry;
+            if (!string.IsNullOrWhiteSpace(settings.Geometry) && nodeMap.TryGetValue(settings.Geometry, out geometryNode))
+            {
+                geometryNodeName = geometryNode.Name;
+            }
+
+            ProjectNode silverNode = null;
+            string silverNodeName = settings.Silver;
+            if (!string.IsNullOrWhiteSpace(settings.Silver) && nodeMap.TryGetValue(settings.Silver, out silverNode))
+            {
+                silverNodeName = silverNode.Name;
+            }
+
+            string preRim = ResolveDisplayName(nodeMap, ScrewJudgeService.TryFindRimNodeName(nodeMap, boreNode));
+            string postRim = ResolveDisplayName(nodeMap, ScrewJudgeService.TryFindRimNodeName(nodeMap, headNode));
 
             OperationResult<MeasureCircleNodeParams> boreBound = NodeParameterBinder.BindMeasureCircle(boreNode, null);
             OperationResult<MeasureCircleNodeParams> headBound = NodeParameterBinder.BindMeasureCircle(headNode, null);
@@ -1115,14 +1129,25 @@ namespace Veyora.Station6418.Domain.Inspection
                     cameras[1].Name,
                     preRim,
                     postRim,
-                    settings.Bore,
-                    settings.Head,
+                    boreNode.Name,
+                    headNode.Name,
                     boreBound.IsSuccess ? boreBound.Value.ImageLink : string.Empty,
                     headBound.IsSuccess ? headBound.Value.ImageLink : string.Empty,
-                    settings.Geometry,
-                    settings.Silver,
+                    geometryNodeName,
+                    silverNodeName,
                     lastNode.Name,
                     defaultsResult.Value));
+        }
+
+        private static string ResolveDisplayName(Dictionary<string, ProjectNode> nodeMap, string nodeKey)
+        {
+            if (string.IsNullOrEmpty(nodeKey))
+            {
+                return nodeKey;
+            }
+
+            ProjectNode node;
+            return nodeMap.TryGetValue(nodeKey, out node) && node != null ? node.Name : nodeKey;
         }
 
         private static bool ValidateChainNodes(List<ProjectNode> nodes, List<ProjectNode> cameras)

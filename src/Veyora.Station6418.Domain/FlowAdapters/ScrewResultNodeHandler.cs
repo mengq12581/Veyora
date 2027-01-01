@@ -99,7 +99,7 @@ namespace Veyora.Station6418.Domain.FlowAdapters
 
             if (evaluated.Value != null)
             {
-                PublishToBus(request.DataBus, request.NodeName, evaluated.Value);
+                PublishToBus(request.DataBus, request.RuntimeNodeKey, evaluated.Value);
             }
 
             if (evaluated.IsSuccess)

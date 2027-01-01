@@ -70,7 +70,7 @@
 依赖方向：`Veyora.Core` 零依赖；`Halcon` / `Flow` / `Devices` 只依赖 `Core`（`Halcon` 另引用 `lib/halcon18`）；`Platform` 依赖 `Core` / `Halcon` / `Flow` / `Devices` 且零 WPF、零 6418；`Station6418.Domain` 依赖 `Core` / `Halcon` / `Flow` / `Devices` / `Platform`；`Wpf.Common` 依赖 `Core` / `Halcon` + `CommunityToolkit.Mvvm`；`Station6418.Wpf` 依赖 `Wpf.Common` + `Station6418.Domain`；`Studio` 依赖 `Wpf.Common` + `Platform`（不再强依赖 6418 域）；`Mcp` 依赖 `Platform`；`Veyora.Tests` 仅测试引用以上工程。完整红线见 [`AGENTS.md`](AGENTS.md)。
 
 - **统一工具扩展注册**：内置工具与 6418 扩展（`Station6418ToolPackage`）统一实现 `IVisionToolModule` 并经 `PlatformToolRegistry.RegisterModule` 注册；工具描述端口与真实输出一致（区分条件输出），默认参数模板可被绑定器实际绑定。
-- **v1 只读保护与 v2 另存**：v1 `.rvproj.json` 严格只读迁移，读取/运行不改写原件，5 份基线旧工程禁止覆盖；保存迁移工程统一以 v2（`ToolTypeId`）另存至目标文件。v2 的 `cameras`/`calibrations` 校验 `Id` 非空唯一，`extensions` 按 Ordinal 键序确定性输出，原子写入失败不改原件且清理异常不遮蔽原始错误。
+- **v1 只读保护与 v2/v3 另存**：v1 `.rvproj.json` 严格只读迁移，读取/运行不改写原件，5 份基线旧工程禁止覆盖；保存迁移工程统一以 v2（`ToolTypeId`）另存至目标文件。v2 保持旧名称引用模式；Pre-B1 新增 v3 节点永久 ID 模式（节点必填全工程唯一 `id`、引用 `@节点ID:端口`、布局/视口按 ID 存 `extensions["studio.layout"]`），兼容旧 v1/v2 与表达式，v1 与 v2→v3 升级必须另存（详见 [ADR-009](docs/adr/ADR-009-node-identity-and-studio-layout.md)）。v2/v3 的 `cameras`/`calibrations` 校验 `Id` 非空唯一，`extensions` 按 Ordinal 键序确定性输出，原子写入失败不改原件且清理异常不遮蔽原始错误。
 
 ## 4. 功能范围（档位 1 —— 精简实用档）
 

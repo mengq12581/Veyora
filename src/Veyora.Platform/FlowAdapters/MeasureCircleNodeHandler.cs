@@ -124,7 +124,7 @@ namespace Veyora.Platform.FlowAdapters
             }
 
             CircleMeasurementResult value = measured.Value;
-            string nodeName = request.NodeName;
+            string nodeName = request.RuntimeNodeKey;
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.CenterX, value.CirclePx.CenterColumnPx);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.CenterY, value.CirclePx.CenterRowPx);
             request.DataBus.Set<double>(nodeName, PlatformFlowPorts.Radius, value.CirclePx.RadiusPx);
