@@ -1,0 +1,35 @@
+# Veyora 文档索引
+
+> 本页只做导航与链接维护，不替代各文档内容。文档内的日期、口径与状态以各文件为准。
+
+## 主文档
+
+| 文档 | 内容 | 最近更新 |
+| --- | --- | --- |
+| [00-路线图与阶段验收标准.md](00-路线图与阶段验收标准.md) | 阶段划分、B-0～B-4 门禁、验收标准与门禁变更管理 | 2027-01-01 |
+| [05-开发进度日志.md](05-开发进度日志.md) | 开发进度追加日志（目标、完成内容、决策、依据、验证、遗留） | 2027-01-01 |
+| [07-当前行为说明.md](07-当前行为说明.md) | 当前软件行为与现场入口说明（Studio 仍为预览空壳，B-1 未开始） | 2027-01-01 |
+| [08-Studio交互设计基准.md](08-Studio交互设计基准.md) | Studio B-1 / B-2 独立纯文字交互设计基准：15 张实机图主线、证据五类、稳定编号、B1/B2 基准项、动作反馈 AF、验收清单 AC、待核实 TBD 与首期范围边界；不含实机图、个人路径或手册素材 | 2027-01-01 |
+
+## 架构决策记录（ADR）
+
+| 文档 | 主题 |
+| --- | --- |
+| [ADR-001-wpf-halcon-canvas.md](adr/ADR-001-wpf-halcon-canvas.md) | WPF + HALCON 画布（已被 ADR-007 修订） |
+| [ADR-002-clean-core-and-flow-engine.md](adr/ADR-002-clean-core-and-flow-engine.md) | 纯净内核与流程引擎 |
+| [ADR-003-json-project-format.md](adr/ADR-003-json-project-format.md) | JSON 工程格式与离线迁移 |
+| [ADR-004-plugin-scope-tier1.md](adr/ADR-004-plugin-scope-tier1.md) | 插件范围（档位 1）与首期工具边界 |
+| [ADR-005-native-wpf-theme-and-dual-repo.md](adr/ADR-005-native-wpf-theme-and-dual-repo.md) | 原生 WPF 主题与双仓库约定 |
+| [ADR-006-offline-migrator.md](adr/ADR-006-offline-migrator.md) | 离线迁移器边界 |
+| [ADR-007-pure-wpf-canvas-without-hcanvas.md](adr/ADR-007-pure-wpf-canvas-without-hcanvas.md) | 纯 WPF 画布（修订 ADR-001） |
+| [ADR-008-platform-seam-and-open-tool-contracts.md](adr/ADR-008-platform-seam-and-open-tool-contracts.md) | 平台 Seam 解耦与开放工具契约 |
+
+## 相关入口
+
+- 项目约定：[../AGENTS.md](../AGENTS.md)
+- 术语表：[../GLOSSARY.md](../GLOSSARY.md)
+- 项目说明：[../README.md](../README.md)
+
+## 仓库外配套交付物
+
+- Studio 图文基准包（仓库外提供，不随仓库携带实机图、个人路径或手册素材）：包含 `FIG-01`～`FIG-15` 实机原图、`REF-01`～`REF-20` 手册参考图、`AUX-01`～`AUX-04` 辅助裁剪、离线目录 HTML、图号索引与校验报告；与 [08-Studio交互设计基准.md](08-Studio交互设计基准.md) 使用同一稳定编号。
