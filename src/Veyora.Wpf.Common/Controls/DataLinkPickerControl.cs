@@ -53,10 +53,54 @@ namespace Veyora.Wpf.Common.Controls
         /// <summary>是否与期望类型兼容；不兼容项灰显不可选。</summary>
         public bool IsCompatible { get; }
 
-        /// <summary>端口显示名。</summary>
+        /// <summary>上游节点输出的可达性级别。</summary>
+        public DataLinkReachability Reachability
+        {
+            get { return Candidate.Reachability; }
+        }
+
+        /// <summary>可达性徽章文本：条件分支 / 自身输出 / 不可达；必然可达为空串。</summary>
+        public string ReachabilityBadgeText
+        {
+            get { return DataLinkCandidate.GetReachabilityBadgeText(Candidate.Reachability); }
+        }
+
+        /// <summary>是否存在需要显示的可达性徽章。</summary>
+        public bool HasReachabilityBadge
+        {
+            get { return ReachabilityBadgeText.Length > 0; }
+        }
+
+        /// <summary>可达性中文说明（用于禁用项悬浮提示）；无说明为空串。</summary>
+        public string ReachabilityNote
+        {
+            get { return Candidate.ReachabilityNote ?? string.Empty; }
+        }
+
+        /// <summary>是否存在可达性说明文本。</summary>
+        public bool HasReachabilityNote
+        {
+            get { return ReachabilityNote.Length > 0; }
+        }
+
+        /// <summary>是否可被选中：类型兼容且不是不可达引用；不可达项灰显禁止选中。</summary>
+        public bool IsSelectable
+        {
+            get { return IsCompatible && Candidate.Reachability != DataLinkReachability.Unreachable; }
+        }
+
+        /// <summary>端口显示名（优先使用端口友好显示名；变量带前导 '$'）。</summary>
         public string PortDisplay
         {
-            get { return Candidate.IsVariable ? "$" + Candidate.PortName : Candidate.PortName; }
+            get
+            {
+                if (Candidate.IsVariable)
+                {
+                    return "$" + Candidate.PortName;
+                }
+
+                return string.IsNullOrEmpty(Candidate.PortDisplayName) ? Candidate.PortName : Candidate.PortDisplayName;
+            }
         }
 
         /// <summary>标准表达式。</summary>
@@ -367,11 +411,15 @@ namespace Veyora.Wpf.Common.Controls
         }
 
         /// <summary>
-        /// 判断候选项是否可被选中：必须存在于 <see cref="Candidates"/> 且与 <see cref="ExpectedKinds"/> 类型兼容。
+        /// 判断候选项是否可被选中：必须存在于 <see cref="Candidates"/>、与 <see cref="ExpectedKinds"/> 类型兼容，
+        /// 且可达性不是 <see cref="DataLinkReachability.Unreachable"/>（不可达项灰显禁止选中）。
         /// </summary>
         public bool IsSelectableCandidate(DataLinkCandidate candidate)
         {
-            return candidate != null && ContainsCandidate(candidate) && IsCandidateCompatible(candidate);
+            return candidate != null
+                && ContainsCandidate(candidate)
+                && IsCandidateCompatible(candidate)
+                && candidate.Reachability != DataLinkReachability.Unreachable;
         }
 
         /// <summary>
@@ -544,8 +592,26 @@ namespace Veyora.Wpf.Common.Controls
                 return true;
             }
 
-            return !string.IsNullOrEmpty(candidate.Expression)
-                && candidate.Expression.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!string.IsNullOrEmpty(candidate.Expression)
+                && candidate.Expression.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(candidate.SourceNodeId)
+                && candidate.SourceNodeId.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(candidate.DisplayLabel)
+                && candidate.DisplayLabel.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return !string.IsNullOrEmpty(candidate.PortDisplayName)
+                && candidate.PortDisplayName.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private int CountCompatible(List<DataLinkCandidate> list)
@@ -689,7 +755,8 @@ namespace Veyora.Wpf.Common.Controls
             {
                 if (candidate != null
                     && string.Equals(candidate.Expression, trimmed, StringComparison.Ordinal)
-                    && IsCandidateCompatible(candidate))
+                    && IsCandidateCompatible(candidate)
+                    && candidate.Reachability != DataLinkReachability.Unreachable)
                 {
                     return candidate;
                 }
@@ -800,7 +867,9 @@ namespace Veyora.Wpf.Common.Controls
 
                 if (_selectedText != null)
                 {
-                    _selectedText.Text = string.IsNullOrEmpty(SelectedExpression) ? "未选择链接" : SelectedExpression;
+                    _selectedText.Text = string.IsNullOrEmpty(SelectedExpression)
+                        ? "未选择链接"
+                        : DataLinkCandidate.FormatDisplayText(SelectedExpression, SelectedCandidate);
                 }
             }
             finally
@@ -853,9 +922,9 @@ namespace Veyora.Wpf.Common.Controls
                 return;
             }
 
-            if (!entry.IsCompatible)
+            if (!entry.IsSelectable)
             {
-                // 灰显的不兼容端口不可选，恢复为当前已选表达式对应项。
+                // 灰显的不兼容 / 不可达端口不可选，恢复为当前已选表达式对应项。
                 RefreshLists();
                 return;
             }
@@ -866,7 +935,7 @@ namespace Veyora.Wpf.Common.Controls
         private void OnCandidateListMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             DataLinkCandidateEntry entry = _candidateList.SelectedItem as DataLinkCandidateEntry;
-            if (entry == null || !entry.IsCompatible)
+            if (entry == null || !entry.IsSelectable)
             {
                 return;
             }

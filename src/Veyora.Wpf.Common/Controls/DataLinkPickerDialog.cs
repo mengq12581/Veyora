@@ -7,7 +7,8 @@ namespace Veyora.Wpf.Common.Controls
 {
     /// <summary>
     /// 强类型数据链接选择对话框：基于 <see cref="VeyoraDialogWindow"/>，内嵌 <see cref="DataLinkPickerControl"/>。
-    /// 点击取消或按 Esc 时 <see cref="ResultExpression"/> 为 null 且不改动调用方原始值（取消零副作用）。
+    /// 点击取消或按 Esc 时 <see cref="ResultExpression"/> 为 null 且不改动调用方原始值（取消零副作用）；
+    /// 候选列表展示可达性徽章（条件分支 / 自身输出 / 不可达），不可达项灰显不可选且确认时拒绝返回。
     /// </summary>
     public class DataLinkPickerDialog : VeyoraDialogWindow
     {
@@ -136,10 +137,11 @@ namespace Veyora.Wpf.Common.Controls
         private void OnDialogConfirmed(object sender, EventArgs e)
         {
             DetachPickerEvents();
-            // 确认前再次校验候选项仍存在且类型兼容，绝不返回失效或不兼容链接。
+            // 确认前再次校验候选项仍存在、类型兼容且可达，绝不返回失效、不兼容或不可达链接。
             DataLinkCandidate candidate = _picker.SelectedCandidate;
             string expression = _picker.SelectedExpression;
             bool valid = candidate != null
+                && candidate.Reachability != DataLinkReachability.Unreachable
                 && _picker.IsSelectableCandidate(candidate)
                 && !string.IsNullOrWhiteSpace(expression)
                 && string.Equals(candidate.Expression, expression.Trim(), StringComparison.Ordinal);

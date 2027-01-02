@@ -650,6 +650,8 @@ namespace Veyora.StudioB1b.Remediation
                     vm.NewProject();
                     vm.AddFlow();
                     Assert.IsTrue(vm.IsDirty, "新增流程后工程应为脏状态");
+                    // 新建工程的前置排空已收敛一次；重新置位在途运行以模拟关闭前仍有在途工作。
+                    session.ForceRunning = true;
                     Assert.IsTrue(vm.HasPendingWork, "会话报告在途运行时关闭必须先排空");
 
                     window = new MainWindow(vm, dropService)
@@ -1053,11 +1055,27 @@ namespace Veyora.StudioB1b.Remediation
         /// <summary>同步完成排空的调试会话替身：使 TryCloseAsync 在 Closing 栈内同步完成，用于验证二次关闭必须经调度器延后。</summary>
         private sealed class SynchronousDrainDebugSession : IStudioDebugSession
         {
-            public bool ForceRunning { get; set; }
+            private bool _forceRunning;
+            private bool _drained;
+
+            public bool ForceRunning
+            {
+                get { return Volatile.Read(ref _forceRunning); }
+                set
+                {
+                    _forceRunning = value;
+                    if (value)
+                    {
+                        // 重新置位“在途运行”时恢复未排空状态。
+                        _drained = false;
+                    }
+                }
+            }
 
             public int DrainCalls { get; private set; }
 
-            public bool IsRunning => ForceRunning;
+            // 与真实会话契约一致：排空成功后不再报告运行中（ForceRunning 仍保持测试预置值不被篡改）。
+            public bool IsRunning => ForceRunning && !_drained;
 
             public long CurrentGenerationId => 0;
 
@@ -1076,6 +1094,7 @@ namespace Veyora.StudioB1b.Remediation
             public Task<bool> StopAndDrainAsync(int timeoutMs = 3000)
             {
                 DrainCalls++;
+                _drained = true;
                 return Task.FromResult(true);
             }
 

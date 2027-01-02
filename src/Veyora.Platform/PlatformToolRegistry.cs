@@ -424,199 +424,276 @@ namespace Veyora.Platform
                 null,
                 new[]
                 {
-                    Port("Image", "图像", ToolPortValueKind.Image),
-                    Port("FrameInfo", "帧信息", ToolPortValueKind.Any),
-                    Port("SourcePath", "来源路径", ToolPortValueKind.Text),
-                    Port("Width", "宽", ToolPortValueKind.Integer),
-                    Port("Height", "高", ToolPortValueKind.Integer)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "图像"),
+                    Port("FrameInfo", "帧信息", ToolPortValueKind.Any, groupName: "图像"),
+                    Port("SourcePath", "来源路径", ToolPortValueKind.Text, groupName: "图像"),
+                    Port("Width", "宽", ToolPortValueKind.Integer, "px", "图像"),
+                    Port("Height", "高", ToolPortValueKind.Integer, "px", "图像")
                 },
                 () => JObjectFactory.Camera());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.Matching, "定位", "模板匹配",
                 new[] { "匹配", "matching", "定位" },
-                new[] { Port("Image", "图像", ToolPortValueKind.Image) },
                 new[]
                 {
-                    Port("Coord", "位姿", ToolPortValueKind.Pose),
-                    Port("X", "X", ToolPortValueKind.Number),
-                    Port("Y", "Y", ToolPortValueKind.Number),
-                    Port("Phi", "角度", ToolPortValueKind.Number),
-                    Port("Score", "分数", ToolPortValueKind.Number),
-                    Port("Scale", "缩放", ToolPortValueKind.Number),
-                    Port("Overlays", "叠加层", ToolPortValueKind.Any)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("Coord", "位姿", ToolPortValueKind.Pose, groupName: "位姿"),
+                    Port("X", "X", ToolPortValueKind.Number, "px", "位姿"),
+                    Port("Y", "Y", ToolPortValueKind.Number, "px", "位姿"),
+                    Port("Phi", "角度", ToolPortValueKind.Number, "rad", "位姿"),
+                    Port("Score", "分数", ToolPortValueKind.Number, groupName: "匹配"),
+                    Port("Scale", "缩放", ToolPortValueKind.Number, groupName: "匹配"),
+                    Port("Overlays", "叠加层", ToolPortValueKind.Any, groupName: "叠加")
                 },
                 () => JObjectFactory.Matching());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.PositionCorrection, "定位", "位置修正",
                 new[] { "位置纠正", "PositionCorrection", "补偿" },
-                new[] { Port("Image", "图像", ToolPortValueKind.Image), Port("Coord", "位姿", ToolPortValueKind.Pose) },
                 new[]
                 {
-                    Port("Image", "修正图像", ToolPortValueKind.Image),
-                    Port("Coord", "当前位姿", ToolPortValueKind.Pose),
-                    Port("X", "当前 X", ToolPortValueKind.Number),
-                    Port("Y", "当前 Y", ToolPortValueKind.Number),
-                    Port("Phi", "当前角度", ToolPortValueKind.Number),
-                    Port("OffsetX", "X 偏移", ToolPortValueKind.Number),
-                    Port("OffsetY", "Y 偏移", ToolPortValueKind.Number),
-                    Port("OffsetPhi", "角度偏移", ToolPortValueKind.Number),
-                    Port("HomMat2D", "变换矩阵", ToolPortValueKind.AffineMatrix),
-                    Port("CorrectionMat2D", "修正矩阵", ToolPortValueKind.AffineMatrix),
-                    Port("Result", "执行结果", ToolPortValueKind.Boolean)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入"),
+                    Port("Coord", "位姿", ToolPortValueKind.Pose, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("Image", "修正图像", ToolPortValueKind.Image, groupName: "图像", isConditional: true),
+                    Port("Coord", "当前位姿", ToolPortValueKind.Pose, groupName: "位姿"),
+                    Port("X", "当前 X", ToolPortValueKind.Number, "px", "位姿"),
+                    Port("Y", "当前 Y", ToolPortValueKind.Number, "px", "位姿"),
+                    Port("Phi", "当前角度", ToolPortValueKind.Number, "rad", "位姿"),
+                    Port("OffsetX", "X 偏移", ToolPortValueKind.Number, "px", "偏移"),
+                    Port("OffsetY", "Y 偏移", ToolPortValueKind.Number, "px", "偏移"),
+                    Port("OffsetPhi", "角度偏移", ToolPortValueKind.Number, "deg", "偏移"),
+                    Port("HomMat2D", "变换矩阵", ToolPortValueKind.AffineMatrix, groupName: "矩阵"),
+                    Port("CorrectionMat2D", "修正矩阵", ToolPortValueKind.AffineMatrix, groupName: "矩阵"),
+                    Port("Result", "执行结果", ToolPortValueKind.Boolean, groupName: "结果")
                 },
                 () => JObjectFactory.PositionCorrection());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.MeasureCircle, "测量", "测圆",
                 new[] { "圆心测量", "卡尺圆", "MeasureCircle" },
-                new[] { Port("Image", "图像", ToolPortValueKind.Image) },
                 new[]
                 {
-                    Port("CenterX", "圆心 X", ToolPortValueKind.Number),
-                    Port("CenterY", "圆心 Y", ToolPortValueKind.Number),
-                    Port("Radius", "半径", ToolPortValueKind.Number),
-                    Port("Circle", "圆", ToolPortValueKind.Circle),
-                    Port("IsNoFit", "未拟合", ToolPortValueKind.Boolean),
-                    Port("EdgePointCount", "边缘点数", ToolPortValueKind.Integer),
-                    Port("Overlays", "叠加层", ToolPortValueKind.Any)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("CenterX", "圆心 X", ToolPortValueKind.Number, "px", "圆心"),
+                    Port("CenterY", "圆心 Y", ToolPortValueKind.Number, "px", "圆心"),
+                    Port("Radius", "半径", ToolPortValueKind.Number, "px", "圆心"),
+                    Port("Circle", "圆", ToolPortValueKind.Circle, groupName: "结果"),
+                    Port("IsNoFit", "未拟合", ToolPortValueKind.Boolean, groupName: "结果"),
+                    Port("EdgePointCount", "边缘点数", ToolPortValueKind.Integer, groupName: "结果"),
+                    Port("Overlays", "叠加层", ToolPortValueKind.Any, groupName: "叠加")
                 },
                 () => JObjectFactory.MeasureCircle());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.BuildPp, "数据", "点点构建",
                 new[] { "间距", "BuildPp" },
-                null,
                 new[]
                 {
-                    Port("MidX", "中点 X", ToolPortValueKind.Number),
-                    Port("MidY", "中点 Y", ToolPortValueKind.Number),
-                    Port("DeltaX", "X 差", ToolPortValueKind.Number),
-                    Port("DeltaY", "Y 差", ToolPortValueKind.Number),
-                    Port("Distance", "距离", ToolPortValueKind.Number),
-                    Port("AngleRad", "角度（弧度）", ToolPortValueKind.Number),
-                    Port("AngleDeg", "角度（度）", ToolPortValueKind.Number),
-                    Port("Dis", "距离（旧别名）", ToolPortValueKind.Number)
+                    Port("X1", "点 1 X", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("Y1", "点 1 Y", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("X2", "点 2 X", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("Y2", "点 2 Y", ToolPortValueKind.Number, "px", "坐标")
+                },
+                new[]
+                {
+                    Port("MidX", "中点 X", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("MidY", "中点 Y", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("DeltaX", "X 差", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("DeltaY", "Y 差", ToolPortValueKind.Number, "px", "坐标"),
+                    Port("Distance", "距离", ToolPortValueKind.Number, "px", "距离"),
+                    Port("AngleRad", "角度（弧度）", ToolPortValueKind.Number, "rad", "角度"),
+                    Port("AngleDeg", "角度（度）", ToolPortValueKind.Number, "deg", "角度"),
+                    Port("Dis", "距离（旧别名）", ToolPortValueKind.Number, "px", "距离")
                 },
                 () => JObjectFactory.BuildPp());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.CreateROI, "区域", "创建区域",
                 new[] { "ROI", "裁剪", "CreateROI" },
-                new[] { Port("Image", "图像", ToolPortValueKind.Image) },
                 new[]
                 {
-                    Port("ROI", "区域图像", ToolPortValueKind.Image),
-                    Port("RoiShape", "区域形状", ToolPortValueKind.Region),
-                    Port("Width", "宽", ToolPortValueKind.Integer),
-                    Port("Height", "高", ToolPortValueKind.Integer)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入"),
+                    Port("CentreX", "中心 X", ToolPortValueKind.Number, "px", "中心"),
+                    Port("CentreY", "中心 Y", ToolPortValueKind.Number, "px", "中心")
+                },
+                new[]
+                {
+                    Port("ROI", "区域图像", ToolPortValueKind.Image, groupName: "图像"),
+                    Port("RoiShape", "区域形状", ToolPortValueKind.Region, groupName: "区域"),
+                    Port("Width", "宽", ToolPortValueKind.Integer, "px", "尺寸"),
+                    Port("Height", "高", ToolPortValueKind.Integer, "px", "尺寸")
                 },
                 () => JObjectFactory.CreateRoi());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.LumaCheck, "测量", "亮度检查",
                 new[] { "灰度", "LumaCheck", "亮度" },
-                new[] { Port("Image", "图像", ToolPortValueKind.Image) },
                 new[]
                 {
-                    Port("Mean", "均值", ToolPortValueKind.Number),
-                    Port("Max", "最大", ToolPortValueKind.Number),
-                    Port("Min", "最小", ToolPortValueKind.Number),
-                    Port("ValidArea", "有效面积", ToolPortValueKind.Number),
-                    Port("Area", "面积", ToolPortValueKind.Number),
-                    Port("GrayRange", "灰度范围", ToolPortValueKind.Number)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入"),
+                    Port("Roi", "区域图像", ToolPortValueKind.Image, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("Mean", "均值", ToolPortValueKind.Number, groupName: "灰度"),
+                    Port("Max", "最大", ToolPortValueKind.Number, groupName: "灰度"),
+                    Port("Min", "最小", ToolPortValueKind.Number, groupName: "灰度"),
+                    Port("ValidArea", "有效面积", ToolPortValueKind.Number, "px", "面积"),
+                    Port("Area", "面积", ToolPortValueKind.Number, "px", "面积"),
+                    Port("GrayRange", "灰度范围", ToolPortValueKind.Number, groupName: "灰度")
                 },
                 () => JObjectFactory.LumaCheck());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.MeasureCalib, "标定", "测量标定",
                 new[] { "比例标定", "MeasureCalib" },
-                new[] { Port("Image", "图像", ToolPortValueKind.Image) },
                 new[]
                 {
-                    Port("ScaleX", "X 比例", ToolPortValueKind.Number),
-                    Port("ScaleY", "Y 比例", ToolPortValueKind.Number),
-                    Port("Rms", "RMS", ToolPortValueKind.Number),
-                    Port("ValidDotCount", "有效点数", ToolPortValueKind.Integer),
-                    Port("BoardPoints", "标定点", ToolPortValueKind.Any)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("ScaleX", "X 比例", ToolPortValueKind.Number, "mm/px", "标定"),
+                    Port("ScaleY", "Y 比例", ToolPortValueKind.Number, "mm/px", "标定"),
+                    Port("Rms", "RMS", ToolPortValueKind.Number, "px", "标定"),
+                    Port("ValidDotCount", "有效点数", ToolPortValueKind.Integer, groupName: "标定"),
+                    Port("BoardPoints", "标定点", ToolPortValueKind.Any, groupName: "标定")
                 },
                 () => JObjectFactory.MeasureCalib());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.CalibCoord, "标定", "九点标定",
                 new[] { "NPointCal", "坐标标定", "CalibCoord" },
-                null,
                 new[]
                 {
-                    Port("PixelToRobotMat", "像素到机械矩阵", ToolPortValueKind.AffineMatrix),
-                    Port("Rms", "RMS", ToolPortValueKind.Number),
-                    Port("ScaleX", "X 比例", ToolPortValueKind.Number),
-                    Port("ScaleY", "Y 比例", ToolPortValueKind.Number),
-                    Port("RotationDeg", "旋转角", ToolPortValueKind.Number),
-                    Port("TiltDeg", "倾角", ToolPortValueKind.Number),
-                    Port("RotationMat", "旋转矩阵", ToolPortValueKind.AffineMatrix),
-                    Port("RotationCenterX", "旋转中心 X", ToolPortValueKind.Number),
-                    Port("RotationCenterY", "旋转中心 Y", ToolPortValueKind.Number)
+                    Port("InputX", "输入像素 X", ToolPortValueKind.Number, "px", "输入"),
+                    Port("InputY", "输入像素 Y", ToolPortValueKind.Number, "px", "输入")
+                },
+                new[]
+                {
+                    Port("PixelToRobotMat", "像素到机械矩阵", ToolPortValueKind.AffineMatrix, groupName: "标定"),
+                    Port("Rms", "RMS", ToolPortValueKind.Number, "px", "标定"),
+                    Port("ScaleX", "X 比例", ToolPortValueKind.Number, "mm/px", "标定"),
+                    Port("ScaleY", "Y 比例", ToolPortValueKind.Number, "mm/px", "标定"),
+                    Port("RotationDeg", "旋转角", ToolPortValueKind.Number, "deg", "角度"),
+                    Port("TiltDeg", "倾角", ToolPortValueKind.Number, "deg", "角度"),
+                    Port("RotationMat", "旋转矩阵", ToolPortValueKind.AffineMatrix, groupName: "标定"),
+                    Port("RotationCenterX", "旋转中心 X", ToolPortValueKind.Number, "mm", "旋转中心"),
+                    Port("RotationCenterY", "旋转中心 Y", ToolPortValueKind.Number, "mm", "旋转中心")
                 },
                 () => JObjectFactory.CalibCoord());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.AffineTransform, "标定", "仿射变换",
                 new[] { "Affine", "坐标变换", "AffineTransform" },
-                null,
                 new[]
                 {
-                    Port("Matrix", "矩阵", ToolPortValueKind.AffineMatrix),
-                    Port("HomMat2D", "齐次矩阵", ToolPortValueKind.AffineMatrix),
-                    Port("OutX", "输出 X", ToolPortValueKind.Number),
-                    Port("OutY", "输出 Y", ToolPortValueKind.Number)
+                    Port("Image", "图像", ToolPortValueKind.Image, groupName: "输入"),
+                    Port("FromX", "源 X", ToolPortValueKind.Number, "px", "源位姿"),
+                    Port("FromY", "源 Y", ToolPortValueKind.Number, "px", "源位姿"),
+                    Port("FromR", "源角度", ToolPortValueKind.Number, "rad", "源位姿"),
+                    Port("ToX", "目标 X", ToolPortValueKind.Number, "px", "目标位姿"),
+                    Port("ToY", "目标 Y", ToolPortValueKind.Number, "px", "目标位姿"),
+                    Port("ToR", "目标角度", ToolPortValueKind.Number, "rad", "目标位姿"),
+                    Port("MapPointX", "待变换点 X", ToolPortValueKind.Number, "px", "点"),
+                    Port("MapPointY", "待变换点 Y", ToolPortValueKind.Number, "px", "点")
+                },
+                new[]
+                {
+                    Port("Matrix", "矩阵", ToolPortValueKind.AffineMatrix, groupName: "矩阵"),
+                    Port("HomMat2D", "齐次矩阵", ToolPortValueKind.AffineMatrix, groupName: "矩阵"),
+                    Port("OutX", "输出 X", ToolPortValueKind.Number, "px", "变换结果", isConditional: true),
+                    Port("OutY", "输出 Y", ToolPortValueKind.Number, "px", "变换结果", isConditional: true)
                 },
                 () => JObjectFactory.AffineTransform());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.Condition, "控制", "条件",
                 new[] { "如果", "IF", "Condition" },
-                null,
-                new[] { Port("Result", "条件结果", ToolPortValueKind.Boolean) },
+                new[]
+                {
+                    Port("Left", "左操作数", ToolPortValueKind.Any, groupName: "条件1"),
+                    Port("Right", "右操作数", ToolPortValueKind.Any, groupName: "条件1"),
+                    Port("Left2", "左操作数（第二条件）", ToolPortValueKind.Any, groupName: "条件2"),
+                    Port("Right2", "右操作数（第二条件）", ToolPortValueKind.Any, groupName: "条件2")
+                },
+                new[]
+                {
+                    Port("Result", "条件结果", ToolPortValueKind.Boolean, groupName: "结果")
+                },
                 () => JObjectFactory.Condition());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.Loop, "控制", "循环",
                 new[] { "For", "Loop" },
-                null,
                 new[]
                 {
-                    Port("Index", "当前索引", ToolPortValueKind.Number),
-                    Port("Result", "当前索引结果", ToolPortValueKind.Number)
+                    Port("Start", "起始值", ToolPortValueKind.Number, groupName: "边界"),
+                    Port("End", "结束值", ToolPortValueKind.Number, groupName: "边界")
+                },
+                new[]
+                {
+                    Port("Index", "当前索引", ToolPortValueKind.Number, groupName: "循环"),
+                    Port("Result", "当前索引结果", ToolPortValueKind.Number, groupName: "循环")
                 },
                 () => JObjectFactory.Loop());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.Assign, "数据", "变量赋值",
                 new[] { "Set", "Assign" },
-                null,
-                new[] { Port("Result", "赋值结果", ToolPortValueKind.Any) },
+                new[]
+                {
+                    Port("Value", "赋值输入", ToolPortValueKind.Any, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("Result", "赋值结果", ToolPortValueKind.Any, groupName: "结果")
+                },
                 () => JObjectFactory.Assign());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.DataCompute, "数据", "数据计算",
                 new[] { "公式", "Compute", "DataCompute" },
-                null,
-                new[] { Port("Result", "结果", ToolPortValueKind.Number) },
+                new[]
+                {
+                    Port("Value", "输入值", ToolPortValueKind.Any, groupName: "输入")
+                },
+                new[]
+                {
+                    Port("Result", "结果", ToolPortValueKind.Number, groupName: "结果")
+                },
                 () => JObjectFactory.DataCompute());
 
             yield return new VisionToolDescriptor(
                 ToolTypeIds.Delay, "控制", "延时",
                 new[] { "等待", "Delay" },
-                null,
+                new[]
+                {
+                    Port("Duration", "延时", ToolPortValueKind.Number, "ms", "参数")
+                },
                 null,
                 () => JObjectFactory.Delay());
         }
 
-        private static PortDescriptor Port(string name, string displayName, ToolPortValueKind kind)
+        private static PortDescriptor Port(
+            string name,
+            string displayName,
+            ToolPortValueKind kind,
+            string unit = null,
+            string groupName = null,
+            bool isConditional = false)
         {
-            return new PortDescriptor(name, displayName, kind);
+            return new PortDescriptor(name, displayName, kind, unit, isConditional, groupName);
         }
 
         /// <summary>集中提供各内置工具的默认参数模板，避免污染描述构造逻辑。</summary>

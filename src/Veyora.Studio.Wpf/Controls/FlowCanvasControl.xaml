@@ -270,7 +270,7 @@
                FontSize="10"
                Foreground="{StaticResource Studio.Brush.Text4}"
                IsHitTestVisible="False"
-               Text="拖入卡片创建节点（Esc 取消） · 双击节点打开只读参数浮窗 · 右键节点打开菜单 · Shift+拖动节点到另一节点建立执行顺序连线（Esc 取消） · 拖动节点调整布局 · 拖动空白平移 · 滚轮缩放" />
+               Text="拖入卡片创建节点（Esc 取消） · 双击节点打开参数编辑器 · 右键节点打开菜单 · Shift+拖动节点到另一节点建立执行顺序连线（Esc 取消） · 拖动节点调整布局 · 拖动空白平移 · 滚轮缩放" />
 
     <!-- ================= 覆盖层：缩略导航 ================= -->
     <Border HorizontalAlignment="Right"
@@ -294,13 +294,13 @@
       </StackPanel>
     </Border>
 
-    <!-- ================= 覆盖层：只读参数浮窗 ================= -->
+    <!-- ================= 覆盖层：参数编辑器浮窗（外层标题栏拖动 + 内嵌二级编辑器宿主控件） ================= -->
     <Canvas x:Name="PopupLayer">
       <Border x:Name="PopupBorder"
               Canvas.Left="{Binding ParameterPopupX}"
               Canvas.Top="{Binding ParameterPopupY}"
-              Width="340"
-              MaxHeight="390"
+              Width="430"
+              MaxHeight="560"
               MouseLeftButtonDown="OnPopupBodyMouseLeftButtonDown"
               Background="{StaticResource Studio.Brush.PopupBg}"
               BorderBrush="#FF465260"
@@ -314,7 +314,6 @@
           <Grid.RowDefinitions>
             <RowDefinition Height="35" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
 
           <Border Grid.Row="0"
@@ -352,93 +351,10 @@
             </Grid>
           </Border>
 
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="11,9,11,8">
-              <TextBlock Text="基本参数（只读）" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Studio.Brush.Text3}" Margin="0,0,0,6" />
-              <ItemsControl ItemsSource="{Binding ParameterPopupRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Grid Margin="0,0,0,5">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="108" />
-                        <ColumnDefinition Width="*" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Text="{Binding Key}" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" TextTrimming="CharacterEllipsis" VerticalAlignment="Top" />
-                      <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontSize="10.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Text="{Binding ParameterRowsEmptyText}"
-                         FontSize="10"
-                         Foreground="{StaticResource Studio.Brush.Text4}"
-                         Margin="0,0,0,6">
-                <TextBlock.Style>
-                  <Style TargetType="TextBlock">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding HasParameterPopupRows}" Value="False">
-                        <Setter Property="Visibility" Value="Visible" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </TextBlock.Style>
-              </TextBlock>
-
-              <Border Height="1" Background="{StaticResource Studio.Brush.LineSoft}" Margin="0,4,0,8" />
-              <TextBlock Text="输出端口（尚无结果）" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Studio.Brush.Text3}" Margin="0,0,0,5" />
-              <ItemsControl ItemsSource="{Binding ParameterPopupPortRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Border BorderBrush="#FF262E37" BorderThickness="0,0,0,1" Padding="0,3">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*" />
-                          <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal">
-                          <TextBlock Text="{Binding DisplayName}" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" />
-                          <TextBlock Text="{Binding Name}" FontSize="9" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" Margin="6,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                          <TextBlock Text="{Binding KindText}" FontSize="9" Foreground="{StaticResource Studio.Brush.Text4}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding ValueText}" FontSize="10" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text3}" />
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Text="{Binding ParameterPopupPortsEmptyText}"
-                         FontSize="10"
-                         Foreground="{StaticResource Studio.Brush.Text4}"
-                         Margin="0,2,0,0">
-                <TextBlock.Style>
-                  <Style TargetType="TextBlock">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding HasParameterPopupPortRows}" Value="False">
-                        <Setter Property="Visibility" Value="Visible" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </TextBlock.Style>
-              </TextBlock>
-            </StackPanel>
-          </ScrollViewer>
-
-          <Border Grid.Row="2"
-                  Background="{StaticResource Studio.Brush.PopupHead}"
-                  BorderBrush="{StaticResource Studio.Brush.LineSoft}"
-                  BorderThickness="0,1,0,0"
-                  CornerRadius="0,0,8,8"
-                  Padding="10,6">
-            <TextBlock Text="只读预览 · B-2 参数编辑器尚未实现；不修改节点参数，也不展示模拟结果。"
-                       FontSize="9.5"
-                       LineHeight="14"
-                       Foreground="{StaticResource Studio.Brush.Text4}"
-                       TextWrapping="Wrap" />
-          </Border>
+          <controls:OperatorEditorHostControl x:Name="PopupEditorHost"
+                                              Grid.Row="1"
+                                              DataContext="{Binding ActiveEditorHost}"
+                                              CloseRequested="OnPopupEditorHostCloseRequested" />
         </Grid>
       </Border>
     </Canvas>

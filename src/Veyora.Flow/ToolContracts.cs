@@ -124,11 +124,23 @@ namespace Veyora.Flow
         AffineMatrix = 11
     }
 
-    /// <summary>工具输入/输出端口元数据，供工具箱与连线界面按类型过滤。</summary>
+    /// <summary>工具输入/输出端口元数据，供工具箱与连线界面按类型、单位与分组过滤。</summary>
     public sealed class PortDescriptor
     {
-        /// <summary>初始化端口描述。</summary>
+        /// <summary>初始化端口描述（兼容既有调用方：无单位、非条件输出、无分组）。</summary>
         public PortDescriptor(string name, string displayName, ToolPortValueKind valueKind)
+            : this(name, displayName, valueKind, null, false, null)
+        {
+        }
+
+        /// <summary>初始化带有完整元数据（单位、条件输出标志与分组名）的端口描述。</summary>
+        public PortDescriptor(
+            string name,
+            string displayName,
+            ToolPortValueKind valueKind,
+            string unit,
+            bool isConditional = false,
+            string groupName = null)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -143,6 +155,9 @@ namespace Veyora.Flow
             Name = name.Trim();
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? Name : displayName.Trim();
             ValueKind = valueKind;
+            Unit = string.IsNullOrWhiteSpace(unit) ? string.Empty : unit.Trim();
+            IsConditional = isConditional;
+            GroupName = string.IsNullOrWhiteSpace(groupName) ? string.Empty : groupName.Trim();
         }
 
         /// <summary>端口名（与数据总线端口键一致）。</summary>
@@ -153,6 +168,15 @@ namespace Veyora.Flow
 
         /// <summary>强类型值种类。</summary>
         public ToolPortValueKind ValueKind { get; }
+
+        /// <summary>工程单位（如 "px"、"deg"、"rad"、"mm"、"ms"）；无量纲为空串。</summary>
+        public string Unit { get; }
+
+        /// <summary>是否为条件输出端口（例如某配置模式下才产出，编辑期需提示）。</summary>
+        public bool IsConditional { get; }
+
+        /// <summary>可选端口分组名（供树形或分组选源展示，如 "位姿"、"偏移"）；无分组为空串。</summary>
+        public string GroupName { get; }
     }
 
     /// <summary>

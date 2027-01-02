@@ -141,6 +141,18 @@ namespace Veyora.Studio.Wpf.Services
             return dialog.ShowDialog() == true;
         }
 
+        /// <inheritdoc />
+        public bool ConfirmDiscardEditorDraft(string nodeDisplayName)
+        {
+            string displayName = string.IsNullOrWhiteSpace(nodeDisplayName) ? "当前节点" : nodeDisplayName.Trim();
+            string message = "节点「" + displayName + "」的参数存在未提交的修改。\n"
+                + "选择「放弃修改」将丢弃这些草稿改动并关闭编辑器；选择「继续编辑」将保留草稿并回到编辑界面。";
+            // 默认安全选项为“继续编辑”：确认按钮不作默认键，按 Enter / Esc 均落到“继续编辑”并返回 false。
+            var dialog = new StudioConfirmDialog("放弃未保存的参数修改？", message, "放弃修改", "继续编辑", false);
+            AttachOwner(dialog);
+            return dialog.ShowDialog() == true;
+        }
+
         private void AttachOwner(Window dialog)
         {
             Window owner = _ownerProvider();

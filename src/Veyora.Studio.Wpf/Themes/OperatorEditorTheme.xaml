@@ -1,0 +1,285 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:controls="clr-namespace:Veyora.Studio.Wpf.Controls">
+
+  <!--
+    Veyora Studio 二级参数编辑器宿主专属深色主题（B-2.0 04-host-ui）。
+    1. 仅由 OperatorEditorHostControl 独立合并，不改写 StudioTheme.xaml；
+    2. 色板与 StudioTheme.xaml 的“深炭分层 + 琥珀强调色”完全对齐；
+    3. 按钮 / 页签 / 徽章均提供自包含模板，不依赖第三方 UI 库，也不受公共隐式样式主题切换影响。
+  -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/StudioTheme.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <!-- ===================== 转换器 ===================== -->
+  <controls:OperatorEditorReadOnlyAwareEnabledConverter x:Key="OperatorEditorReadOnlyAwareEnabled" />
+  <controls:OperatorEditorTrialToggleEnabledConverter x:Key="OperatorEditorTrialToggleEnabled" />
+  <controls:OperatorEditorReadOnlyTextConverter x:Key="OperatorEditorReadOnlyText" />
+  <controls:OperatorEditorReadOnlyVisibilityConverter x:Key="OperatorEditorReadOnlyVisibility" />
+  <controls:OperatorEditorNonEmptyVisibilityConverter x:Key="OperatorEditorNonEmptyVisibility" />
+
+  <!-- ===================== 语义色板（与 StudioTheme 色值一致） ===================== -->
+  <SolidColorBrush x:Key="OperatorEditor.Brush.Panel" Color="#FF1A1F25" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.Header" Color="#FF1C222A" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.TabStrip" Color="#FF171C22" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.TabSelected" Color="#FF1A1F25" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.TabHover" Color="#FF202730" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.StatusBar" Color="#FF11151A" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ButtonBg" Color="#FF28303A" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ButtonHover" Color="#FF323C48" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ButtonPressed" Color="#FF3C4857" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ButtonBorder" Color="#FF3A4552" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.PrimaryBg" Color="#FFE59A3C" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.PrimaryHover" Color="#FFF2B25C" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.PrimaryPressed" Color="#FFD0842C" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.PrimaryBorder" Color="#FFF2B25C" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.PrimaryForeground" Color="#FF1C1308" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.DangerGhostBg" Color="#FF3A2422" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.DangerGhostHover" Color="#FF4A2B28" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.DangerGhostPressed" Color="#FF55302C" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ValidationBg" Color="#FF2A1D1D" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ValidationText" Color="#FFFFD9D5" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ValidationMark" Color="#FF2A0F0D" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.DirtyBg" Color="#33E59A3C" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.DirtyBorder" Color="#8CE59A3C" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.DirtyText" Color="#FFF2B25C" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ReadOnlyBg" Color="#26E3AA44" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ReadOnlyBorder" Color="#FFE3AA44" po:Freeze="True" />
+  <SolidColorBrush x:Key="OperatorEditor.Brush.ReadOnlyText" Color="#FFF7DFAE" po:Freeze="True" />
+
+  <SolidColorBrush x:Key="OperatorEditor.Brush.StopTrialBg" Color="#FF3A2A22" po:Freeze="True" />
+
+  <!-- ===================== 徽章样式 ===================== -->
+  <Style x:Key="OperatorEditor.BadgeStyle" TargetType="{x:Type Border}">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="5,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <!-- ===================== 次级按钮样式（取消 / 重置 / 执行试算） ===================== -->
+  <Style x:Key="OperatorEditor.ButtonStyle" TargetType="{x:Type Button}">
+    <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+    <Setter Property="Background" Value="{StaticResource OperatorEditor.Brush.ButtonBg}" />
+    <Setter Property="BorderBrush" Value="{StaticResource OperatorEditor.Brush.ButtonBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="56" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.ButtonHover}" />
+              <Setter Property="Foreground" Value="#FFFFFFFF" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.ButtonPressed}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.38" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===================== 主要按钮样式（确定：琥珀强调色） ===================== -->
+  <Style x:Key="OperatorEditor.PrimaryButtonStyle" TargetType="{x:Type Button}">
+    <Setter Property="Foreground" Value="{StaticResource OperatorEditor.Brush.PrimaryForeground}" />
+    <Setter Property="Background" Value="{StaticResource OperatorEditor.Brush.PrimaryBg}" />
+    <Setter Property="BorderBrush" Value="{StaticResource OperatorEditor.Brush.PrimaryBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="64" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.PrimaryHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.PrimaryPressed}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.38" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===================== 试算切换按钮（执行试算 ↔ 停止试算） ===================== -->
+  <Style x:Key="OperatorEditor.TrialToggleButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource OperatorEditor.ButtonStyle}">
+    <Setter Property="Content" Value="执行试算" />
+    <Setter Property="Command" Value="{Binding TrialRunCommand}" />
+    <Setter Property="MinWidth" Value="72" />
+    <Setter Property="Padding" Value="10,0" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IsTrialRunning}" Value="True">
+        <Setter Property="Content" Value="停止试算" />
+        <Setter Property="Command" Value="{Binding CancelTrialCommand}" />
+        <Setter Property="Background" Value="{StaticResource OperatorEditor.Brush.StopTrialBg}" />
+        <Setter Property="BorderBrush" Value="{StaticResource OperatorEditor.Brush.ReadOnlyBorder}" />
+        <Setter Property="Foreground" Value="{StaticResource OperatorEditor.Brush.ReadOnlyText}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- ===================== 校验首错条按钮（定位首错：醒目告警描边） ===================== -->
+  <Style x:Key="OperatorEditor.DangerGhostButtonStyle" TargetType="{x:Type Button}">
+    <Setter Property="Foreground" Value="{StaticResource OperatorEditor.Brush.ValidationText}" />
+    <Setter Property="Background" Value="{StaticResource OperatorEditor.Brush.DangerGhostBg}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Err}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="9,0" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.DangerGhostHover}" />
+              <Setter Property="Foreground" Value="#FFFFFFFF" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.DangerGhostPressed}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.42" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===================== 动态页签控件样式 ===================== -->
+  <!-- 页签项样式必须先于 TabControlStyle 定义：TabControlStyle 通过 StaticResource 引用它，避免同词典前向引用解析为空。 -->
+  <Style x:Key="OperatorEditor.TabItemStyle" TargetType="{x:Type TabItem}">
+    <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type TabItem}">
+          <Border x:Name="Bd"
+                  Background="Transparent"
+                  BorderBrush="Transparent"
+                  BorderThickness="0,2,0,0"
+                  Padding="12,6">
+            <ContentPresenter ContentSource="Header"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.TabHover}" />
+              <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource OperatorEditor.Brush.TabSelected}" />
+              <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Studio.Brush.Accent}" />
+              <Setter Property="Foreground" Value="#FFFFFFFF" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="OperatorEditor.TabControlStyle" TargetType="{x:Type TabControl}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource OperatorEditor.TabItemStyle}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type TabControl}">
+          <Grid KeyboardNavigation.TabNavigation="Local">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0"
+                    Background="{StaticResource OperatorEditor.Brush.TabStrip}"
+                    BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+                    BorderThickness="0,1,0,1">
+              <TabPanel IsItemsHost="True"
+                        Margin="4,0,0,0"
+                        KeyboardNavigation.TabIndex="1"
+                        Panel.ZIndex="1" />
+            </Border>
+            <Border Grid.Row="1" Background="{StaticResource OperatorEditor.Brush.Panel}">
+              <ScrollViewer x:Name="ContentScroll"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled"
+                            Focusable="False">
+                <ContentPresenter x:Name="PART_SelectedContentHost"
+                                  ContentSource="SelectedContent"
+                                  Margin="0" />
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

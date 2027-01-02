@@ -48,5 +48,11 @@ namespace Veyora.Studio.Wpf.Services
 
         /// <summary>删除流程前展示流程名与节点数并询问是否确认删除；用户取消返回 false。</summary>
         bool ConfirmFlowDelete(string flowName, int nodeCount);
+
+        /// <summary>
+        /// 节点参数草稿存在未提交修改时询问“放弃修改 / 继续编辑”：
+        /// 返回 true 表示放弃修改并继续关闭/切换；返回 false（默认安全项“继续编辑”）表示保留草稿并中止。
+        /// </summary>
+        bool ConfirmDiscardEditorDraft(string nodeDisplayName);
     }
 }

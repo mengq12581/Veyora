@@ -189,6 +189,12 @@ namespace Veyora.Studio.B1b.Tests
             {
                 return false;
             }
+
+            public bool ConfirmDiscardEditorDraft(string nodeDisplayName)
+            {
+                // 默认安全项：继续编辑并保留草稿。
+                return false;
+            }
         }
 
         private static void InjectLinkEditService(StudioWindowViewModel vm, IStudioLinkEditService service)

@@ -13,5 +13,6 @@
     <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/DataLinkPicker.xaml" />
     <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/VeyoraDialog.xaml" />
     <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/VisionCanvas.xaml" />
+    <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/ParameterValueEditor.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

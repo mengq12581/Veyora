@@ -350,9 +350,10 @@ namespace Veyora.Studio.Wpf
                 return;
             }
 
-            if (_viewModel.IsParameterPopupVisible)
+            if (_viewModel.IsParameterPopupVisible || _viewModel.HasActiveEditor)
             {
-                _viewModel.CloseParameterPopup();
+                // Esc 优先转发给活跃编辑器关闭/取消流程：脏草稿由协调器弹窗询问（默认“继续编辑”），选择放弃时零脏写。
+                _viewModel.RequestCloseActiveEditor();
                 e.Handled = true;
             }
             else if (_viewModel.IsToolFlyoutOpen)

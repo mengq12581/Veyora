@@ -20,6 +20,7 @@ using Veyora.Studio.Wpf.Editing.Drop;
 using Veyora.Studio.Wpf.Editing.Flows;
 using Veyora.Studio.Wpf.Editing.Links;
 using Veyora.Studio.Wpf.Editing.Nodes;
+using Veyora.Studio.Wpf.Editors;
 using Veyora.Studio.Wpf.Media;
 using Veyora.Studio.Wpf.Services;
 using Veyora.Wpf.Common.ViewModels;
@@ -52,7 +53,12 @@ namespace Veyora.Studio.Wpf.ViewModels
         private readonly StudioRunHistoryStore _runHistoryStore;
         private readonly StudioImageSourceSelectionController _imageSelection;
         private readonly StudioPortResultProjector _portProjector;
+        private readonly OperatorDraftTrialService _trialService;
+        private readonly OperatorEditorCoordinator _editorCoordinator;
         private NodeParameterClipboard _parameterClipboard = NodeParameterClipboard.Empty;
+        private StudioOperatorEditorHostViewModel _editorHost;
+        private ProjectFlow<JObject> _pendingEditorFlow;
+        private string _pendingEditorNodeId = string.Empty;
 
         private StudioProjectSessionData _session;
         private StudioFlowTabViewModel _selectedFlow;
@@ -108,12 +114,16 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <param name="toolDescriptors">真实平台工具描述目录。</param>
         /// <param name="debugSession">可选调试运行会话；为 null 时自动创建并由视图模型释放。</param>
         /// <param name="debugRunOptionsFactory">可选调试运行选项工厂（集成测试可注入基线目录/平台依赖）；为 null 时使用会话资源根与默认策略。</param>
+        /// <param name="editorFactories">可选算子编辑器工厂注册表；为 null 时等价于空注册表（全部工具优雅降级只读兜底）。</param>
+        /// <param name="trialDebugSession">可选草稿试算隔离调试会话（与主流程运行会话完全隔离）；为 null 时自动创建并由视图模型统一释放。</param>
         public StudioWindowViewModel(
             IStudioProjectGateway gateway,
             IStudioDialogService dialogs,
             IEnumerable<VisionToolDescriptor> toolDescriptors,
             IStudioDebugSession debugSession = null,
-            Func<StudioProjectSessionData, StudioDebugRunOptions> debugRunOptionsFactory = null)
+            Func<StudioProjectSessionData, StudioDebugRunOptions> debugRunOptionsFactory = null,
+            OperatorEditorFactoryRegistry editorFactories = null,
+            IStudioDebugSession trialDebugSession = null)
         {
             _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
             _asyncGateway = gateway as IStudioAsyncProjectGateway;
@@ -145,6 +155,13 @@ namespace Veyora.Studio.Wpf.ViewModels
             _runHistoryStore = new StudioRunHistoryStore();
             _imageSelection = new StudioImageSourceSelectionController();
             _portProjector = new StudioPortResultProjector();
+            _trialService = new OperatorDraftTrialService(trialDebugSession ?? new StudioDebugSession());
+            _editorCoordinator = new OperatorEditorCoordinator(
+                editorFactories,
+                ordered,
+                _trialService,
+                ConfirmDiscardEditorDraft,
+                ResolveEditorLinkCandidates);
 
             ToolCategories = StudioToolCatalog.BuildCategories(ordered);
             ToolCountNumber = ordered.Count.ToString(CultureInfo.InvariantCulture);
@@ -556,8 +573,11 @@ namespace Veyora.Studio.Wpf.ViewModels
             private set => _isRunning = value;
         }
 
-        /// <summary>是否存在在途运行或工程 I/O（供主窗口关闭前决定是否先异步取消并排空）。</summary>
-        public bool HasPendingWork => _isRunning || _isProjectBusy || (_debugSession != null && _debugSession.IsRunning);
+        /// <summary>是否存在在途运行、工程 I/O 或草稿试算（供主窗口关闭前决定是否先异步取消并排空）。</summary>
+        public bool HasPendingWork => _isRunning
+            || _isProjectBusy
+            || (_debugSession != null && _debugSession.IsRunning)
+            || (_trialService != null && _trialService.IsTrialRunning);
 
         /// <summary>
         /// 是否处于关闭排空/放行流程中：置位期间冻结外部新运行与新工程 I/O（关闭流程内部的未保存确认保存不受影响），
@@ -839,7 +859,13 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         #endregion
 
-        #region 参数浮窗（只读）
+        #region 参数编辑器浮窗（B-2.0 事务宿主 + 旧只读预览数据兼容）
+
+        /// <summary>当前活跃的二级算子编辑器宿主视图模型（供 OperatorEditorHostControl 绑定）；未打开时为 null。</summary>
+        public IOperatorEditorHostViewModel ActiveEditorHost => _editorHost;
+
+        /// <summary>是否存在活跃的算子编辑器会话。</summary>
+        public bool HasActiveEditor => _editorHost != null;
 
         /// <summary>参数浮窗是否可见。</summary>
         public bool IsParameterPopupVisible => _isParameterPopupVisible;
@@ -915,6 +941,11 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return;
             }
 
+            if (!TryCloseActiveEditorSync("新建工程"))
+            {
+                return;
+            }
+
             if (!ConfirmAbandonCurrentChanges("新建工程"))
             {
                 return;
@@ -942,6 +973,17 @@ namespace Veyora.Studio.Wpf.ViewModels
         public async Task NewProjectAsync()
         {
             if (IsProjectBusy || IsRunning || _isClosing)
+            {
+                return;
+            }
+
+            if (!await TryCloseActiveEditorAsync("新建工程").ConfigureAwait(true))
+            {
+                return;
+            }
+
+            // 等待编辑器关闭期间可能让出 UI 线程并置位关闭冻结或启动其它工程 I/O：恢复后复查状态，绝不启动新工程操作。
+            if (_isDisposed || _isClosing || IsProjectBusy || IsRunning)
             {
                 return;
             }
@@ -991,6 +1033,11 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return;
             }
 
+            if (!TryCloseActiveEditorSync("打开工程"))
+            {
+                return;
+            }
+
             if (!ConfirmAbandonCurrentChanges("打开工程"))
             {
                 return;
@@ -1012,6 +1059,17 @@ namespace Veyora.Studio.Wpf.ViewModels
         public async Task OpenProjectAsync()
         {
             if (IsProjectBusy || IsRunning || _isClosing)
+            {
+                return;
+            }
+
+            if (!await TryCloseActiveEditorAsync("打开工程").ConfigureAwait(true))
+            {
+                return;
+            }
+
+            // 等待编辑器关闭期间可能让出 UI 线程并置位关闭冻结或启动其它工程 I/O：恢复后复查状态，绝不启动新工程操作。
+            if (_isDisposed || _isClosing || IsProjectBusy || IsRunning)
             {
                 return;
             }
@@ -1069,6 +1127,11 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return;
             }
 
+            if (!TryCloseActiveEditorSync("导入旧工程"))
+            {
+                return;
+            }
+
             if (!ConfirmAbandonCurrentChanges("导入旧工程"))
             {
                 return;
@@ -1090,6 +1153,17 @@ namespace Veyora.Studio.Wpf.ViewModels
         public async Task ImportLegacyProjectAsync()
         {
             if (IsProjectBusy || IsRunning || _isClosing)
+            {
+                return;
+            }
+
+            if (!await TryCloseActiveEditorAsync("导入旧工程").ConfigureAwait(true))
+            {
+                return;
+            }
+
+            // 等待编辑器关闭期间可能让出 UI 线程并置位关闭冻结或启动其它工程 I/O：恢复后复查状态，绝不启动新工程操作。
+            if (_isDisposed || _isClosing || IsProjectBusy || IsRunning)
             {
                 return;
             }
@@ -1183,6 +1257,12 @@ namespace Veyora.Studio.Wpf.ViewModels
             RefreshCommandStates();
             try
             {
+                // 关窗前统一执行「脏草稿确认 + 试算有界排空」：用户选择继续编辑时中止关闭并保持窗口打开。
+                if (!TryCloseActiveEditorSync("关闭窗口"))
+                {
+                    return false;
+                }
+
                 if (_debugSession != null && _debugSession.IsRunning)
                 {
                     RequestCancelRunForContextChange();
@@ -1242,6 +1322,12 @@ namespace Veyora.Studio.Wpf.ViewModels
             bool closingApproved = false;
             try
             {
+                // 关窗前统一执行「脏草稿确认 + 试算有界排空」：继续编辑则取消关闭，finally 复位关闭冻结。
+                if (!await TryCloseActiveEditorAsync("关闭窗口").ConfigureAwait(true))
+                {
+                    return false;
+                }
+
                 // 超时未排空时暂不放行关闭：保留窗口与当前现场，避免在途运行/工程 I/O 被强行关闭破坏。
                 if (!await DrainPendingWorkForCloseAsync())
                 {
@@ -1305,7 +1391,9 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return false;
             }
 
-            if (HasPendingWork != snapshot.HasPendingWork
+            // 显式要求在途工作为空：绝不以“快照为 true 且当前仍为 true”放行仍有在途任务（含草稿试算）的关闭。
+            if (HasPendingWork
+                || HasPendingWork != snapshot.HasPendingWork
                 || !ReferenceEquals(_session, snapshot.Session)
                 || _isDirty != snapshot.IsDirty)
             {
@@ -1384,6 +1472,20 @@ namespace Veyora.Studio.Wpf.ViewModels
             catch (Exception ex) when (IsRecoverable(ex))
             {
                 System.Diagnostics.Trace.TraceWarning("释放调试会话失败：{0}", ex.Message);
+            }
+
+            try
+            {
+                DetachEditorHost();
+                if (_editorCoordinator != null)
+                {
+                    // 释放活跃编辑器会话、试算服务及其隔离试算调试会话。
+                    _editorCoordinator.Dispose();
+                }
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("释放算子编辑器协调器失败：{0}", ex.Message);
             }
 
             try
@@ -1588,7 +1690,7 @@ namespace Veyora.Studio.Wpf.ViewModels
                     AppendLog("当前路径不可覆盖，转另存为：" + ex.Message);
                     outcome = SaveOutcome.RequiresSaveAs;
                 }
-            });
+            }, allowWhileClosing: true);
 
             if (outcome == SaveOutcome.RequiresSaveAs)
             {
@@ -1606,10 +1708,15 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <summary>
         /// 统一工程 I/O 异步执行包装：置位忙碌态防重入并暴露取消令牌；取消静默回退，可恢复失败显式报告；
         /// 无论成功/取消/失败均在 finally 恢复空闲并刷新命令可用态。
+        /// 关闭冻结期间默认拒绝新工程 I/O；仅关闭流程内部未保存确认保存传 <paramref name="allowWhileClosing"/> 放行。
         /// </summary>
-        private async Task ExecuteProjectIoAsync(string context, string busyMessage, Func<CancellationToken, Task> operation)
+        private async Task ExecuteProjectIoAsync(
+            string context,
+            string busyMessage,
+            Func<CancellationToken, Task> operation,
+            bool allowWhileClosing = false)
         {
-            if (IsProjectBusy || _isDisposed)
+            if (IsProjectBusy || _isDisposed || (_isClosing && !allowWhileClosing))
             {
                 return;
             }
@@ -1720,6 +1827,12 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         private void ApplySession(StudioProjectSessionData data)
         {
+            // 兜底：所有切工程公开入口此前已完成脏草稿确认与试算排空；若仍残留活跃会话则同步收口，避免跨工程悬空草稿。
+            if (_editorCoordinator != null && _editorCoordinator.HasActiveSession)
+            {
+                TryCloseActiveEditorSync("切换工程");
+            }
+
             ResetRuntimeForContextChange();
             _runHistoryStore.ResetForProject(ResolveProjectHistoryKey(data));
             RebuildRunHistory();
@@ -1833,7 +1946,17 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return;
             }
 
-            if (!ReferenceEquals(tab, _selectedFlow))
+            bool isSwitch = !ReferenceEquals(tab, _selectedFlow);
+            if (isSwitch && (_isParameterPopupVisible || HasActiveEditor))
+            {
+                // 切流程前统一执行「脏草稿确认 + 试算有界排空」：用户选择继续编辑时中止切换并保留草稿。
+                if (!TryCloseActiveEditorSync("切换流程"))
+                {
+                    return;
+                }
+            }
+
+            if (isSwitch)
             {
                 ResetRuntimeForContextChange();
             }
@@ -1845,6 +1968,11 @@ namespace Veyora.Studio.Wpf.ViewModels
         public void AddFlow()
         {
             if (!CanEdit || IsProjectBusy || IsRunning || _session == null || _session.Document.Flows == null)
+            {
+                return;
+            }
+
+            if ((_isParameterPopupVisible || HasActiveEditor) && !TryCloseActiveEditorSync("新增流程"))
             {
                 return;
             }
@@ -1903,7 +2031,11 @@ namespace Veyora.Studio.Wpf.ViewModels
             RefreshCommandStates();
         }
 
-        /// <summary>选择节点（null 表示取消选择）。</summary>
+        /// <summary>
+        /// 选择节点（null 表示取消选择）。参数编辑器浮窗打开时：
+        /// 切到另一节点经协调器关闭原会话（脏草稿先确认）并打开新节点编辑器，用户选择继续编辑则保留原节点选中与草稿；
+        /// 清空选择时先走同一关闭流程（脏草稿先确认），拒绝则不取消选中。
+        /// </summary>
         public void SelectNode(FlowNodeViewModel node)
         {
             if (node != null && (_selectedFlow == null || !_selectedFlow.Nodes.Contains(node)))
@@ -1911,10 +2043,28 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return;
             }
 
-            SelectNodeInternal(node);
             if (node == null)
             {
+                if ((_isParameterPopupVisible || HasActiveEditor) && !TryCloseActiveEditorSync("取消选择"))
+                {
+                    return;
+                }
+
+                SelectNodeInternal(null);
                 CloseParameterPopupInternal();
+                return;
+            }
+
+            bool samePopupNode = _isParameterPopupVisible && _parameterPopupNode != null && ReferenceEquals(_parameterPopupNode, node);
+            SelectNodeInternal(node);
+            if (samePopupNode)
+            {
+                return;
+            }
+
+            if (HasActiveEditor)
+            {
+                StartOpenEditor(node);
             }
             else if (_isParameterPopupVisible)
             {
@@ -2229,9 +2379,9 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         #endregion
 
-        #region 参数浮窗
+        #region 参数编辑器浮窗（B-2.0 事务会话、草稿试算与旧只读数据兼容）
 
-        /// <summary>双击节点：选中并打开只读参数浮窗（显示真实节点参数与输出端口，不含 B-2 编辑器）。</summary>
+        /// <summary>双击节点：选中并经协调器打开（或复用）二级算子参数编辑器浮窗。</summary>
         public void OpenParameterPopup(FlowNodeViewModel node)
         {
             if (node == null || _selectedFlow == null || !_selectedFlow.Nodes.Contains(node))
@@ -2240,27 +2390,33 @@ namespace Veyora.Studio.Wpf.ViewModels
             }
 
             SelectNodeInternal(node);
-            _parameterPopupNode = node;
-            RebuildParameterPopupContent(node);
-            _parameterPopupX = node.X * _viewportZoom + _viewportOffsetX + StudioCanvasMetrics.NodeWidth + 16.0;
-            _parameterPopupY = node.Y * _viewportZoom + _viewportOffsetY;
-            _isParameterPopupVisible = true;
-            OnPropertyChanged(nameof(ParameterPopupX));
-            OnPropertyChanged(nameof(ParameterPopupY));
-            RaiseParameterPopupProperties();
-            AppendLog("打开参数浮窗：" + node.Name + "（" + node.NodeIdDisplay + "，只读）");
+            StartOpenEditor(node);
         }
 
-        /// <summary>关闭参数浮窗。</summary>
+        /// <summary>关闭参数编辑器浮窗（等价于“取消 / X”）：脏草稿经协调器弹窗询问，默认继续编辑保留草稿。</summary>
         public void CloseParameterPopup()
         {
-            if (!_isParameterPopupVisible)
+            RequestCloseActiveEditor();
+        }
+
+        /// <summary>
+        /// 请求关闭活跃参数编辑器（Esc / 取消 / X 统一入口）：
+        /// 先取消并有界排空在途试算，再经协调器执行脏草稿确认；选择继续编辑返回 false 并保留草稿，放弃则零脏写关闭。
+        /// </summary>
+        public bool RequestCloseActiveEditor()
+        {
+            if (!_isParameterPopupVisible && !HasActiveEditor)
             {
-                return;
+                return true;
             }
 
-            CloseParameterPopupInternal();
-            AppendLog("已关闭参数浮窗");
+            bool closed = TryCloseActiveEditorSync("关闭参数编辑器");
+            if (closed)
+            {
+                AppendLog("已关闭参数编辑器");
+            }
+
+            return closed;
         }
 
         /// <summary>拖动参数浮窗时调用：把位置限制在画布宿主可见范围内。</summary>
@@ -2290,6 +2446,7 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         private void CloseParameterPopupInternal()
         {
+            DetachEditorHost();
             bool wasVisible = _isParameterPopupVisible;
             _isParameterPopupVisible = false;
             _parameterPopupNode = null;
@@ -2300,6 +2457,414 @@ namespace Veyora.Studio.Wpf.ViewModels
                 OnPropertyChanged(nameof(IsParameterPopupVisible));
                 RaiseParameterPopupProperties();
             }
+        }
+
+        private bool ConfirmDiscardEditorDraft(string nodeDisplayName)
+        {
+            return _dialogs.ConfirmDiscardEditorDraft(nodeDisplayName);
+        }
+
+        private IReadOnlyList<object> ResolveEditorLinkCandidates(string portKey, int bindingPhase)
+        {
+            ProjectFlow<JObject> flow = _pendingEditorFlow ?? (_selectedFlow != null ? _selectedFlow.Flow : null);
+            string targetNodeId = ResolveEditorLinkTargetNodeId();
+            if (flow == null || string.IsNullOrEmpty(targetNodeId))
+            {
+                return new List<object>();
+            }
+
+            return StudioFlowReferenceAdapter.ResolveLinkCandidates(flow, targetNodeId, bindingPhase, _descriptors);
+        }
+
+        /// <summary>
+        /// 解析选源候选的目标节点标识，按优先级回退：打开构造期临时节点 → 活跃编辑器会话节点 → 参数浮窗当前节点运行时键。
+        /// 编辑器打开完成后的任意时刻调用 <see cref="OperatorEditorContext.ResolveLinkCandidates"/> 均能定位到目标节点。
+        /// </summary>
+        private string ResolveEditorLinkTargetNodeId()
+        {
+            if (!string.IsNullOrEmpty(_pendingEditorNodeId))
+            {
+                return _pendingEditorNodeId;
+            }
+
+            OperatorEditorCoordinator coordinator = _editorCoordinator;
+            OperatorEditorSession activeSession = coordinator != null ? coordinator.ActiveSession : null;
+            if (activeSession != null && !string.IsNullOrEmpty(activeSession.NodeId))
+            {
+                return activeSession.NodeId;
+            }
+
+            FlowNodeViewModel popupNode = _parameterPopupNode;
+            if (popupNode == null)
+            {
+                return string.Empty;
+            }
+
+            return FlowNodeIdentity.GetRuntimeKey(popupNode.Node);
+        }
+
+        private void StartOpenEditor(FlowNodeViewModel node)
+        {
+            Task<bool> task = OpenEditorForNodeAsync(node);
+            if (!task.IsCompleted)
+            {
+                _ = ObserveEditorOpenAsync(task);
+                return;
+            }
+
+            if (task.IsFaulted)
+            {
+                Exception error = task.Exception != null ? task.Exception.GetBaseException() : null;
+                if (error != null)
+                {
+                    ReportFailure("打开参数编辑器失败", error);
+                }
+            }
+        }
+
+        private async Task ObserveEditorOpenAsync(Task<bool> task)
+        {
+            try
+            {
+                await task.ConfigureAwait(true);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("打开参数编辑器失败", ex);
+            }
+        }
+
+        private async Task<bool> OpenEditorForNodeAsync(FlowNodeViewModel node)
+        {
+            if (_isDisposed || node == null || _selectedFlow == null || !_selectedFlow.Nodes.Contains(node))
+            {
+                return false;
+            }
+
+            StudioFlowTabViewModel flowTab = _selectedFlow;
+            ProjectNode targetNode = node.Node;
+            _pendingEditorFlow = flowTab.Flow;
+            _pendingEditorNodeId = FlowNodeIdentity.GetRuntimeKey(targetNode);
+            bool projectReadOnly = IsReadOnlyProtected;
+            string readOnlyReason = projectReadOnly ? ProtectionNotice : null;
+            OperatorEditorSession session;
+            try
+            {
+                session = await _editorCoordinator
+                    .OpenAsync(flowTab.Name, targetNode, projectReadOnly, readOnlyReason)
+                    .ConfigureAwait(true);
+            }
+            finally
+            {
+                _pendingEditorFlow = null;
+                _pendingEditorNodeId = string.Empty;
+            }
+
+            if (session == null)
+            {
+                // 脏草稿弹窗中选择继续编辑：保留原编辑器会话与草稿，并恢复原节点选中态。
+                StatusMessage = "已保留未提交的参数修改，继续编辑";
+                AppendLog("已取消切换编辑器节点：参数草稿存在未提交修改，用户选择继续编辑");
+                if (_isParameterPopupVisible && _parameterPopupNode != null
+                    && _selectedFlow != null && _selectedFlow.Nodes.Contains(_parameterPopupNode))
+                {
+                    SelectNodeInternal(_parameterPopupNode);
+                }
+
+                return false;
+            }
+
+            if (_isDisposed || !ReferenceEquals(_selectedFlow, flowTab) || !flowTab.Nodes.Contains(node))
+            {
+                // 等待排空期间上下文已切换：关闭刚打开的会话，不污染新现场。
+                if (ReferenceEquals(_editorCoordinator.ActiveSession, session))
+                {
+                    await _editorCoordinator.CloseAsync().ConfigureAwait(true);
+                }
+
+                return false;
+            }
+
+            ApplyOpenedEditor(node, session);
+            return true;
+        }
+
+        private void ApplyOpenedEditor(FlowNodeViewModel node, OperatorEditorSession session)
+        {
+            if (node == null || session == null)
+            {
+                return;
+            }
+
+            _parameterPopupNode = node;
+            if (!_isParameterPopupVisible)
+            {
+                _parameterPopupX = node.X * _viewportZoom + _viewportOffsetX + StudioCanvasMetrics.NodeWidth + 16.0;
+                _parameterPopupY = node.Y * _viewportZoom + _viewportOffsetY;
+                OnPropertyChanged(nameof(ParameterPopupX));
+                OnPropertyChanged(nameof(ParameterPopupY));
+            }
+
+            BuildEditorHost(session);
+            RebuildParameterPopupContent(node);
+            _isParameterPopupVisible = true;
+            RaiseParameterPopupProperties();
+            string modeText = session.IsReadOnly
+                ? "只读"
+                : (session.Editor != null && session.Editor.IsReadOnlyFallback ? "只读降级" : "可编辑");
+            AppendLog("打开参数编辑器：" + node.Name + "（" + node.NodeIdDisplay + "，" + modeText + "）");
+        }
+
+        private void BuildEditorHost(OperatorEditorSession session)
+        {
+            DetachEditorHost();
+            var host = new StudioOperatorEditorHostViewModel(
+                _editorCoordinator,
+                session,
+                _trialService,
+                () => _selectedFlow != null ? _selectedFlow.Flow : null,
+                () => BuildDebugRunOptions(_session),
+                () => _parameterPopupNode != null ? _parameterPopupNode.Node : null,
+                message => AppendLog(message));
+            host.Committed += OnEditorHostCommitted;
+            host.Closed += OnEditorHostClosed;
+            _editorHost = host;
+            OnPropertyChanged(nameof(ActiveEditorHost));
+            OnPropertyChanged(nameof(HasActiveEditor));
+        }
+
+        private void DetachEditorHost()
+        {
+            StudioOperatorEditorHostViewModel host = _editorHost;
+            if (host == null)
+            {
+                return;
+            }
+
+            _editorHost = null;
+            host.Committed -= OnEditorHostCommitted;
+            host.Closed -= OnEditorHostClosed;
+            host.Dispose();
+            OnPropertyChanged(nameof(ActiveEditorHost));
+            OnPropertyChanged(nameof(HasActiveEditor));
+        }
+
+        private void OnEditorHostCommitted(object sender, EventArgs e)
+        {
+            if (!ReferenceEquals(sender, _editorHost))
+            {
+                return;
+            }
+
+            FlowNodeViewModel node = _parameterPopupNode;
+            if (node != null)
+            {
+                // 原节点已被原子写回：同步刷新节点显示、右侧端口投影、旧只读参数行与工程脏状态。
+                node.RefreshFromNode();
+                RebuildSelectedNodePanels(node);
+                RebuildParameterPopupContent(node);
+            }
+
+            RefreshDirtyState();
+            if (node != null)
+            {
+                StatusMessage = "已提交参数修改：" + node.Name + "（尚未保存工程）";
+                AppendLog("已提交参数修改：" + node.Name + "（" + node.NodeIdDisplay + "），工程已标脏待保存");
+            }
+
+            CloseEditorAfterCommit();
+        }
+
+        private void CloseEditorAfterCommit()
+        {
+            Task<bool> closeTask;
+            try
+            {
+                closeTask = _editorCoordinator.CloseAsync();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                AppendLog("提交后关闭参数编辑器失败：" + ex.Message);
+                return;
+            }
+
+            if (!closeTask.IsCompleted)
+            {
+                _ = ObserveEditorCloseAsync(closeTask);
+                return;
+            }
+
+            try
+            {
+                if (closeTask.GetAwaiter().GetResult())
+                {
+                    CloseParameterPopupInternal();
+                }
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                AppendLog("提交后关闭参数编辑器失败：" + ex.Message);
+            }
+        }
+
+        private void OnEditorHostClosed(object sender, EventArgs e)
+        {
+            if (!ReferenceEquals(sender, _editorHost))
+            {
+                return;
+            }
+
+            CloseParameterPopupInternal();
+            AppendLog("已关闭参数编辑器");
+        }
+
+        private bool TryCloseActiveEditorSync(string actionName)
+        {
+            if (_editorCoordinator == null || !_editorCoordinator.HasActiveSession)
+            {
+                if (_isParameterPopupVisible || _editorHost != null)
+                {
+                    CloseParameterPopupInternal();
+                }
+
+                return true;
+            }
+
+            // 先同步有界排空在途试算（内部全部 ConfigureAwait(false)，不依赖 UI 续体），使随后协调器关闭同步完成。
+            if (_trialService != null && _trialService.IsTrialRunning)
+            {
+                try
+                {
+                    if (!_trialService.CancelAndDrainAsync(3000).GetAwaiter().GetResult())
+                    {
+                        StatusMessage = "草稿试算未能在 3000 ms 内排空，已取消" + actionName;
+                        AppendLog("已取消" + actionName + "：草稿试算排空超时");
+                        return false;
+                    }
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    StatusMessage = "停止草稿试算失败，已取消" + actionName;
+                    AppendLog("已取消" + actionName + "：停止草稿试算失败：" + ex.Message);
+                    return false;
+                }
+            }
+
+            Task<bool> closeTask;
+            try
+            {
+                closeTask = _editorCoordinator.CloseAsync();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                StatusMessage = "关闭参数编辑器失败，已取消" + actionName;
+                AppendLog("已取消" + actionName + "：关闭参数编辑器失败：" + ex.Message);
+                return false;
+            }
+
+            if (!closeTask.IsCompleted)
+            {
+                _ = ObserveEditorCloseAsync(closeTask);
+                StatusMessage = "正在关闭参数编辑器，请稍后重试，已取消" + actionName;
+                return false;
+            }
+
+            if (closeTask.IsFaulted)
+            {
+                Exception error = closeTask.Exception != null ? closeTask.Exception.GetBaseException() : null;
+                string reason = error != null ? error.Message : "未知错误";
+                StatusMessage = "关闭参数编辑器失败，已取消" + actionName;
+                AppendLog("已取消" + actionName + "：关闭参数编辑器失败：" + reason);
+                return false;
+            }
+
+            bool closed = closeTask.GetAwaiter().GetResult();
+            if (!closed)
+            {
+                StatusMessage = "已保留未提交的参数修改，已取消" + actionName;
+                AppendLog("已取消" + actionName + "：参数草稿存在未提交修改，用户选择继续编辑");
+                return false;
+            }
+
+            CloseParameterPopupInternal();
+            return true;
+        }
+
+        private async Task<bool> TryCloseActiveEditorAsync(string actionName)
+        {
+            if (_editorCoordinator == null || !_editorCoordinator.HasActiveSession)
+            {
+                if (_isParameterPopupVisible || _editorHost != null)
+                {
+                    CloseParameterPopupInternal();
+                }
+
+                return true;
+            }
+
+            bool closed;
+            try
+            {
+                closed = await _editorCoordinator.CloseAsync().ConfigureAwait(true);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                StatusMessage = "关闭参数编辑器失败，已取消" + actionName;
+                AppendLog("已取消" + actionName + "：关闭参数编辑器失败：" + ex.Message);
+                return false;
+            }
+
+            if (!closed)
+            {
+                StatusMessage = "已保留未提交的参数修改，已取消" + actionName;
+                AppendLog("已取消" + actionName + "：参数草稿存在未提交修改，用户选择继续编辑");
+                return false;
+            }
+
+            CloseParameterPopupInternal();
+            return true;
+        }
+
+        private async Task ObserveEditorCloseAsync(Task<bool> closeTask)
+        {
+            try
+            {
+                bool closed = await closeTask.ConfigureAwait(true);
+                if (closed && _editorCoordinator != null && !_editorCoordinator.HasActiveSession)
+                {
+                    CloseParameterPopupInternal();
+                }
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                AppendLog("关闭参数编辑器失败：" + ex.Message);
+            }
+        }
+
+        private void RebaseActiveEditorIfClean(FlowNodeViewModel node)
+        {
+            if (_editorCoordinator == null || !_editorCoordinator.HasActiveSession || _editorHost == null || node == null)
+            {
+                return;
+            }
+
+            if (!ReferenceEquals(_parameterPopupNode, node))
+            {
+                return;
+            }
+
+            OperatorEditorSession session = _editorCoordinator.ActiveSession;
+            if (session == null || session.IsDirty || (_trialService != null && _trialService.IsTrialRunning))
+            {
+                return;
+            }
+
+            if (!TryCloseActiveEditorSync("刷新节点参数"))
+            {
+                return;
+            }
+
+            StartOpenEditor(node);
         }
 
         private void RebuildParameterPopupContent(FlowNodeViewModel node)
@@ -2567,6 +3132,17 @@ namespace Veyora.Studio.Wpf.ViewModels
                 StatusMessage = "当前工程不可编辑，未执行节点操作";
                 AppendLog("节点操作被拒绝：当前工程不可编辑或节点不在当前流程");
                 return null;
+            }
+
+            var deleteRequest = request as DeleteNodeEditRequest;
+            if (deleteRequest != null && HasActiveEditor && _parameterPopupNode != null
+                && string.Equals(_parameterPopupNode.NodeId, node.NodeId, StringComparison.Ordinal))
+            {
+                // 删除被编辑器正在编辑的节点前先走脏草稿确认与试算排空：用户选择继续编辑则中止删除。
+                if (!TryCloseActiveEditorSync("删除节点"))
+                {
+                    return null;
+                }
             }
 
             try
@@ -2982,6 +3558,8 @@ namespace Veyora.Studio.Wpf.ViewModels
                 RebuildParameterPopupContent(node);
             }
 
+            // 重命名 / 启用状态 / 粘贴参数后原节点基线已变：若编辑器草稿仍干净且无在途试算，静默重开会话对齐新基线。
+            RebaseActiveEditorIfClean(node);
             RaiseParameterPopupProperties();
         }
 
@@ -3285,6 +3863,11 @@ namespace Veyora.Studio.Wpf.ViewModels
                 return;
             }
 
+            if (ReferenceEquals(target, _selectedFlow) && HasActiveEditor && !TryCloseActiveEditorSync("重命名流程"))
+            {
+                return;
+            }
+
             StudioFlowEditResult result = _flowManagement.RenameFlow(_session, target.Flow, newName);
             if (!result.IsSuccess)
             {
@@ -3346,6 +3929,11 @@ namespace Veyora.Studio.Wpf.ViewModels
             {
                 StatusMessage = "已取消删除流程：" + target.Name;
                 AppendLog("已取消删除流程：" + target.Name + "（用户未确认，流程保持不变）");
+                return;
+            }
+
+            if (ReferenceEquals(target, _selectedFlow) && HasActiveEditor && !TryCloseActiveEditorSync("删除流程"))
+            {
                 return;
             }
 
@@ -3443,6 +4031,18 @@ namespace Veyora.Studio.Wpf.ViewModels
                     StatusMessage = "流程正在运行中，请等待或先停止";
                 }
 
+                return null;
+            }
+
+            // 启动主流程运行前统一执行「脏草稿确认 + 试算有界排空」：继续编辑或排空失败则中止本次运行。
+            if (!await TryCloseActiveEditorAsync("运行流程").ConfigureAwait(true))
+            {
+                return null;
+            }
+
+            // 等待编辑器关闭期间可能让出 UI 线程并置位关闭冻结或启动其它运行：恢复后必须复查状态，绝不启动新主流程运行。
+            if (_isDisposed || _isClosing || IsRunning || IsProjectBusy || !CanRunFlow)
+            {
                 return null;
             }
 

@@ -79,6 +79,9 @@ namespace Veyora.Studio.Wpf.Controls
             HideLinkCue();
         }
 
+        // B-2.0 总装：参数编辑浮窗主体已替换为 OperatorEditorHostControl（绑定视图模型 ActiveEditorHost），
+        // 外层 PopupBorder 保留标题栏拖动与 ClampPopupIntoHost() 边界夹取。
+
         /// <summary>Esc 取消进行中的手动连线拖拽（由主窗口快捷键转发）；无进行中的连线拖拽时返回 false。</summary>
         public bool TryCancelActiveLinkDrag()
         {
@@ -185,10 +188,21 @@ namespace Veyora.Studio.Wpf.Controls
 
         private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(StudioWindowViewModel.IsParameterPopupVisible) && _viewModel != null && _viewModel.IsParameterPopupVisible)
+            bool visibilityChanged = e.PropertyName == nameof(StudioWindowViewModel.IsParameterPopupVisible);
+            bool hostChanged = e.PropertyName == nameof(StudioWindowViewModel.ActiveEditorHost);
+            if ((visibilityChanged || hostChanged) && _viewModel != null && _viewModel.IsParameterPopupVisible)
             {
-                // 等布局完成后再按真实浮窗尺寸夹取到画布可见范围内。
+                // 等布局完成后再按真实浮窗尺寸夹取到画布可见范围内（切换编辑会话后浮窗尺寸也会变化）。
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ClampPopupIntoHost));
+            }
+        }
+
+        private void OnPopupEditorHostCloseRequested(object sender, EventArgs e)
+        {
+            // 内嵌编辑器宿主控件（Esc / 取消）统一交由视图模型经协调器执行脏草稿确认与零脏写关闭。
+            if (_viewModel != null)
+            {
+                _viewModel.RequestCloseActiveEditor();
             }
         }
 

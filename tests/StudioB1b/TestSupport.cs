@@ -313,6 +313,10 @@ namespace Veyora.Studio.B1b.Tests
 
         public List<string> FlowDeleteConfirmRequests { get; } = new List<string>();
 
+        public Queue<bool> DiscardEditorDraftChoices { get; } = new Queue<bool>();
+
+        public List<string> DiscardEditorDraftRequests { get; } = new List<string>();
+
         public int OpenDialogRequests { get; private set; }
 
         public int ImportDialogRequests { get; private set; }
@@ -375,6 +379,13 @@ namespace Veyora.Studio.B1b.Tests
         {
             FlowDeleteConfirmRequests.Add((flowName ?? string.Empty) + ":" + nodeCount);
             return FlowDeleteConfirmChoices.Count > 0 && FlowDeleteConfirmChoices.Dequeue();
+        }
+
+        public bool ConfirmDiscardEditorDraft(string nodeDisplayName)
+        {
+            DiscardEditorDraftRequests.Add(nodeDisplayName ?? string.Empty);
+            // 队列为空时按默认安全项处理：继续编辑并保留草稿（返回 false）。
+            return DiscardEditorDraftChoices.Count > 0 && DiscardEditorDraftChoices.Dequeue();
         }
     }
 
