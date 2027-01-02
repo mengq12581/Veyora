@@ -66,7 +66,8 @@ namespace Veyora.Studio.Wpf.Services
             string sourcePath,
             int sourceSchemaVersion,
             bool isReadOnlyProtected = false,
-            string protectionReason = null)
+            string protectionReason = null,
+            string resourceRoot = null)
         {
             if (document == null)
             {
@@ -80,6 +81,7 @@ namespace Veyora.Studio.Wpf.Services
             SourceSchemaVersion = sourceSchemaVersion;
             IsReadOnlyProtected = isReadOnlyProtected;
             ProtectionReason = isReadOnlyProtected ? (protectionReason ?? string.Empty) : string.Empty;
+            ResourceRoot = string.IsNullOrWhiteSpace(resourceRoot) ? null : resourceRoot;
         }
 
         /// <summary>可编辑工程文档（常规工程为 v3 节点 ID 模式；只读保护的旧工程保持原版本）。</summary>
@@ -106,8 +108,20 @@ namespace Veyora.Studio.Wpf.Services
         /// <summary>只读保护原因说明（非保护时为空字符串）。</summary>
         public string ProtectionReason { get; }
 
-        /// <summary>保存成功后返回仅更新原生路径的新会话数据，其余元数据保持可追溯。</summary>
+        /// <summary>
+        /// 工程相对资源（<c>models/</c>、<c>calibrations/</c> 等）解析基准目录：
+        /// 打开 <c>.VY</c> 时为会话自持的解压资源根，打开/导入 <c>*.rvproj.json</c> 时为该文件所在目录，新建未落盘工程为 null。
+        /// </summary>
+        public string ResourceRoot { get; }
+
+        /// <summary>保存成功后返回仅更新原生路径的新会话数据（保留原资源根），其余元数据保持可追溯。</summary>
         public StudioProjectSessionData WithSaved(string nativePath)
+        {
+            return WithSaved(nativePath, ResourceRoot);
+        }
+
+        /// <summary>保存成功后返回更新原生路径与资源根的新会话数据，其余元数据保持可追溯。</summary>
+        public StudioProjectSessionData WithSaved(string nativePath, string resourceRoot)
         {
             return new StudioProjectSessionData(
                 Document,
@@ -116,7 +130,8 @@ namespace Veyora.Studio.Wpf.Services
                 SourcePath,
                 SourceSchemaVersion,
                 IsReadOnlyProtected,
-                ProtectionReason);
+                ProtectionReason,
+                resourceRoot);
         }
     }
 

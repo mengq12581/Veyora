@@ -42,5 +42,11 @@ namespace Veyora.Studio.Wpf.Services
 
         /// <summary>删除节点存在引用影响时展示影响清单并询问是否确认删除；用户取消返回 false。</summary>
         bool ConfirmNodeDeleteImpact(string message);
+
+        /// <summary>询问流程重命名后的新名称（预填当前流程名）；用户取消返回 null。</summary>
+        string PromptFlowRename(string currentName);
+
+        /// <summary>删除流程前展示流程名与节点数并询问是否确认删除；用户取消返回 false。</summary>
+        bool ConfirmFlowDelete(string flowName, int nodeCount);
     }
 }

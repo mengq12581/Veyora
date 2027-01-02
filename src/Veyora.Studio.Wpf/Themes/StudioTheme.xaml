@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
                     xmlns:controls="clr-namespace:Veyora.Studio.Wpf.Controls"
+                    xmlns:debugging="clr-namespace:Veyora.Studio.Wpf.Debugging"
                     xmlns:conv="clr-namespace:Veyora.Wpf.Common.Converters;assembly=Veyora.Wpf.Common">
 
   <!--
@@ -20,6 +21,8 @@
   <conv:NullToVisibilityConverter x:Key="NullToVisibility" />
   <controls:StudioCategoryBrushConverter x:Key="StudioCategoryBrush" />
   <controls:StudioEnabledOpacityConverter x:Key="StudioEnabledOpacity" />
+  <controls:StudioRunStateBrushConverter x:Key="StudioRunStateBrush" />
+  <controls:StudioRunStateTextConverter x:Key="StudioRunStateText" />
 
   <PathGeometry x:Key="Studio.Icon.Camera" Figures="M1.8,4.7 L5.2,4.7 L6.2,3.1 L9.8,3.1 L10.8,4.7 L14.2,4.7 L14.2,12.5 L1.8,12.5 Z M8,6.4 A2.2,2.2 0 1 0 8,10.8 A2.2,2.2 0 1 0 8,6.4" />
   <PathGeometry x:Key="Studio.Icon.Target" Figures="M8,2.5 L8,5.5 M8,10.5 L8,13.5 M2.5,8 L5.5,8 M10.5,8 L13.5,8 M8,3.5 A4.5,4.5 0 1 0 8,12.5 A4.5,4.5 0 1 0 8,3.5 M8,6.5 A1.5,1.5 0 1 0 8,9.5 A1.5,1.5 0 1 0 8,6.5" />
@@ -50,6 +53,10 @@
   <PathGeometry x:Key="Studio.Icon.Grip" Figures="M4.5,4.5 L5.5,4.5 M4.5,8 L5.5,8 M4.5,11.5 L5.5,11.5 M10.5,4.5 L11.5,4.5 M10.5,8 L11.5,8 M10.5,11.5 L11.5,11.5" />
   <PathGeometry x:Key="Studio.Icon.Fit" Figures="M2.5,5.5 L2.5,2.5 L5.5,2.5 M10.5,2.5 L13.5,2.5 L13.5,5.5 M13.5,10.5 L13.5,13.5 L10.5,13.5 M5.5,13.5 L2.5,13.5 L2.5,10.5" />
   <PathGeometry x:Key="Studio.Icon.Lock" Figures="M4,7 L12,7 L12,13 L4,13 Z M6,7 L6,5.2 A2,2 0 0 1 10,5.2 L10,7" />
+  <PathGeometry x:Key="Studio.Icon.Run" Figures="M5,3.2 L12.5,8 L5,12.8 Z" />
+  <PathGeometry x:Key="Studio.Icon.Stop" Figures="M4,4 L12,4 L12,12 L4,12 Z" />
+  <PathGeometry x:Key="Studio.Icon.FlowRename" Figures="M9.8,2.6 L13.4,6.2 L6.4,13.2 L2.8,13.6 L3.2,10 Z M8.4,4 L12,7.6" />
+  <PathGeometry x:Key="Studio.Icon.FlowDelete" Figures="M3.5,4.5 L12.5,4.5 M6.5,4.5 L6.5,3 L9.5,3 L9.5,4.5 M4.5,4.5 L5.2,13.5 L10.8,13.5 L11.5,4.5 M6.8,6.8 L6.8,11.2 M9.2,6.8 L9.2,11.2" />
 
   <!-- ===================== 色板 ===================== -->
   <Color x:Key="Studio.Color.Bg0">#FF101317</Color>
@@ -110,6 +117,29 @@
   <SolidColorBrush x:Key="Studio.Brush.CellBg" Color="#FF1B2128" po:Freeze="True" />
   <SolidColorBrush x:Key="Studio.Brush.CellBorder" Color="#FF2D3641" po:Freeze="True" />
   <SolidColorBrush x:Key="Studio.Brush.White" Color="#FFFFFFFF" po:Freeze="True" />
+
+  <!-- ===================== 节点 7 态运行状态色 Token（NotRun 灰 / Disabled 暗灰 / Skipped 蓝灰 / Ok 绿 / BusinessNg 琥珀 / AlgorithmFailed 红 / Canceled 橙紫） ===================== -->
+  <Color x:Key="Studio.Color.State.NotRun">#FF8E99A6</Color>
+  <Color x:Key="Studio.Color.State.Disabled">#FF5F6B78</Color>
+  <Color x:Key="Studio.Color.State.Skipped">#FF7E93A8</Color>
+  <Color x:Key="Studio.Color.State.Ok">#FF4DB07A</Color>
+  <Color x:Key="Studio.Color.State.BusinessNg">#FFE3AA44</Color>
+  <Color x:Key="Studio.Color.State.AlgorithmFailed">#FFE0665C</Color>
+  <Color x:Key="Studio.Color.State.Canceled">#FFB57EDC</Color>
+  <Color x:Key="Studio.Color.FirstIssue">#FFFF5A4F</Color>
+
+  <SolidColorBrush x:Key="Studio.Brush.State.NotRun" Color="{StaticResource Studio.Color.State.NotRun}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.Disabled" Color="{StaticResource Studio.Color.State.Disabled}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.Skipped" Color="{StaticResource Studio.Color.State.Skipped}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.Ok" Color="{StaticResource Studio.Color.State.Ok}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.BusinessNg" Color="{StaticResource Studio.Color.State.BusinessNg}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.AlgorithmFailed" Color="{StaticResource Studio.Color.State.AlgorithmFailed}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.Canceled" Color="{StaticResource Studio.Color.State.Canceled}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.FirstIssue" Color="{StaticResource Studio.Color.FirstIssue}" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.OkDim" Color="#264DB07A" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.ErrorDim" Color="#26E0665C" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.WarnDim" Color="#26E3AA44" po:Freeze="True" />
+  <SolidColorBrush x:Key="Studio.Brush.State.CancelDim" Color="#26B57EDC" po:Freeze="True" />
 
   <!-- ===================== 图标控件默认模板 ===================== -->
   <Style TargetType="{x:Type controls:StudioIcon}">
@@ -393,10 +423,219 @@
       <DataTrigger Binding="{Binding IsSelected}" Value="True">
         <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Accent}" />
       </DataTrigger>
+      <!-- 首错高亮边框样式：优先于普通选中边框，明确标出本轮首个出错/异常节点。 -->
+      <DataTrigger Binding="{Binding IsFirstIssue}" Value="True">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.FirstIssue}" />
+        <Setter Property="BorderThickness" Value="2.5" />
+      </DataTrigger>
       <DataTrigger Binding="{Binding IsEnabled}" Value="False">
         <Setter Property="Opacity" Value="0.62" />
       </DataTrigger>
     </Style.Triggers>
+  </Style>
+
+  <!-- 节点卡片 7 态状态胶囊样式：边框与色点按 RunState 切换（色值全部来自 State.* Token）。 -->
+  <Style x:Key="Studio.StateCapsuleStyle" TargetType="{x:Type Border}">
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="4,0,4,0" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Background" Value="#FFF1F4F7" />
+    <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.NotRun}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Disabled}">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.Disabled}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Skipped}">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.Skipped}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Ok}">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.Ok}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.BusinessNg}">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.BusinessNg}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.AlgorithmFailed}">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.AlgorithmFailed}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Canceled}">
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.Canceled}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 节点卡片 7 态色点样式。 -->
+  <Style x:Key="Studio.StateDotStyle" TargetType="{x:Type Ellipse}">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.NotRun}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Disabled}">
+        <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.Disabled}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Skipped}">
+        <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.Skipped}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Ok}">
+        <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.Ok}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.BusinessNg}">
+        <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.BusinessNg}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.AlgorithmFailed}">
+        <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.AlgorithmFailed}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RunState}" Value="{x:Static debugging:StudioNodeRunState.Canceled}">
+        <Setter Property="Fill" Value="{StaticResource Studio.Brush.State.Canceled}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 画布顶部首错/结果定位条按钮样式：无首错为绿色通过态，有首错切换为红色告警态。 -->
+  <Style x:Key="Studio.OutcomeBannerButtonStyle" TargetType="{x:Type Button}">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="#FFD8F3E4" />
+    <Setter Property="Background" Value="#E61B2C26" />
+    <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.State.Ok}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="13"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="#F22C343F" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.85" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding HasFirstIssue}" Value="True">
+        <Setter Property="Foreground" Value="#FFFFE1DD" />
+        <Setter Property="Background" Value="#E63A1F1D" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.FirstIssue}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 右侧图像源下拉（深色紧凑样式）。 -->
+  <Style x:Key="Studio.ComboItemStyle" TargetType="{x:Type ComboBoxItem}">
+    <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+          <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+            <ContentPresenter VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="#323B47" />
+              <Setter Property="Foreground" Value="#FFFFFF" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="#2C3C4F" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Studio.ImageSourceComboStyle" TargetType="{x:Type ComboBox}">
+    <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+    <Setter Property="Background" Value="{StaticResource Studio.Brush.InputBg}" />
+    <Setter Property="BorderBrush" Value="#FF343E49" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource Studio.ComboItemStyle}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ComboBox}">
+          <Grid>
+            <ToggleButton x:Name="ToggleButton"
+                          Focusable="False"
+                          ClickMode="Press"
+                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                          Cursor="Hand">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                  <Border x:Name="Bd"
+                          Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
+                          BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
+                          BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
+                          CornerRadius="4">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <controls:StudioIcon Grid.Column="0" IconKey="Image" Width="12" Height="12" Margin="6,0,4,0" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Center" />
+                      <ContentPresenter Grid.Column="1"
+                                        Margin="0,0,4,0"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Left"
+                                        IsHitTestVisible="False"
+                                        Content="{TemplateBinding Content}" />
+                      <controls:StudioIcon Grid.Column="2" IconKey="ChevronDown" Width="12" Height="12" Margin="0,0,5,0" Foreground="{StaticResource Studio.Brush.Text4}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <ContentPresenter Margin="22,0,22,0"
+                              VerticalAlignment="Center"
+                              HorizontalAlignment="Left"
+                              IsHitTestVisible="False"
+                              Content="{TemplateBinding SelectionBoxItem}"
+                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
+            <Popup x:Name="PART_Popup"
+                   AllowsTransparency="True"
+                   Placement="Bottom"
+                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                   Focusable="False"
+                   PopupAnimation="None">
+              <Border Background="#FF242B34"
+                      BorderBrush="{StaticResource Studio.Brush.LineStrong}"
+                      BorderThickness="1"
+                      CornerRadius="4"
+                      MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                      MaxHeight="260">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                </ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.5" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <!-- ===================== 菜单栏样式 ===================== -->
@@ -418,6 +657,31 @@
               <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text4}" />
             </Trigger>
           </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- 深色右键菜单外观：提供自定义模板，避免沿用系统 Aero2 默认 ContextMenu 模板自带的浅色图标栏遮挡菜单项文字 -->
+  <Style x:Key="Studio.ContextMenuStyle" TargetType="{x:Type ContextMenu}">
+    <Setter Property="Background" Value="{StaticResource Studio.Brush.PopupBg}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.LineStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="HasDropShadow" Value="False" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource Studio.SubMenuItemStyle}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ContextMenu}">
+          <Border Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="6"
+                  Padding="{TemplateBinding Padding}">
+            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+          </Border>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

@@ -44,6 +44,10 @@ namespace Veyora.Studio.Wpf.Controls
         private FlowNodeViewModel _linkSourceNode;
         private FrameworkElement _linkCapture;
         private bool _isLinkDragging;
+        private string _linkCueCachedFromKey;
+        private string _linkCueCachedToKey;
+        private StudioLinkPrecheckResult _linkCueCachedPrecheck;
+        private bool _linkCueHasCache;
 
         /// <summary>初始化流程画布控件。</summary>
         public FlowCanvasControl()
@@ -172,7 +176,7 @@ namespace Veyora.Studio.Wpf.Controls
                 _viewModel = null;
             }
 
-            EndNodeDrag(false);
+            EndNodeDrag(false, true);
             EndPan(false);
             EndPopupDrag();
             CancelLinkDrag(false);
@@ -355,7 +359,7 @@ namespace Veyora.Studio.Wpf.Controls
 
             EndPan(false);
             EndLinkDragIfAny(true);
-            EndNodeDrag(true);
+            EndNodeDrag(true, true);
             if (!element.CaptureMouse())
             {
                 // 捕获失败时只完成选中，不写入 _dragNode/_nodeCapture，避免残留拖拽态在后续鼠标事件中被误提交。
@@ -391,7 +395,7 @@ namespace Veyora.Studio.Wpf.Controls
             }
 
             EndPan(false);
-            EndNodeDrag(true);
+            EndNodeDrag(true, true);
             EndLinkDragIfAny(true);
             _viewModel.SelectNode(node);
             if (!element.CaptureMouse())
@@ -411,6 +415,7 @@ namespace Veyora.Studio.Wpf.Controls
             _linkSourceNode = node;
             _linkCapture = element;
             _isLinkDragging = true;
+            ResetLinkPrecheckCache();
             UpdateLinkCue(null);
         }
 
@@ -580,7 +585,7 @@ namespace Veyora.Studio.Wpf.Controls
             }
 
             EndPan(false);
-            EndNodeDrag(true);
+            EndNodeDrag(true, true);
             EndLinkDragIfAny(true);
             _viewModel.SelectNode(node);
             NodeEditMenu menu = _viewModel.BuildNodeContextMenu(node);
@@ -597,13 +602,24 @@ namespace Veyora.Studio.Wpf.Controls
             e.Handled = true;
         }
 
-        private void EndNodeDrag(bool releaseCapture)
+        private void EndNodeDrag(bool releaseCapture, bool rollbackMovedNode = false)
         {
             // 先清状态再释放捕获：ReleaseMouseCapture 会同步触发 LostMouseCapture，避免重入时把正常释放误判为丢失捕获而回滚位置。
             FrameworkElement capture = _nodeCapture;
+            FlowNodeViewModel node = _dragNode;
+            bool wasDragging = _isDraggingNode;
+            double originX = _dragOriginX;
+            double originY = _dragOriginY;
             _nodeCapture = null;
             _dragNode = null;
             _isDraggingNode = false;
+            if (rollbackMovedNode && wasDragging && node != null)
+            {
+                // R-03：非典型序列中断（开始新手势/右键/卸载等）统一回滚已移动坐标到按下前原点，不写文档不标脏。
+                node.X = originX;
+                node.Y = originY;
+            }
+
             if (releaseCapture && capture != null && capture.IsMouseCaptured)
             {
                 capture.ReleaseMouseCapture();
@@ -614,6 +630,7 @@ namespace Veyora.Studio.Wpf.Controls
         {
             var contextMenu = new ContextMenu
             {
+                Style = TryFindResource("Studio.ContextMenuStyle") as Style,
                 Background = (Brush)FindResource("Studio.Brush.PopupBg"),
                 BorderBrush = (Brush)FindResource("Studio.Brush.LineStrong"),
                 BorderThickness = new Thickness(1),
@@ -674,12 +691,31 @@ namespace Veyora.Studio.Wpf.Controls
             _isLinkDragging = false;
             _linkSourceNode = null;
             _linkCapture = null;
+            ResetLinkPrecheckCache();
             if (releaseCapture && capture != null && capture.IsMouseCaptured)
             {
                 capture.ReleaseMouseCapture();
             }
 
             HideLinkCue();
+        }
+
+        private void ResetLinkPrecheckCache()
+        {
+            _linkCueCachedFromKey = null;
+            _linkCueCachedToKey = null;
+            _linkCueCachedPrecheck = null;
+            _linkCueHasCache = false;
+        }
+
+        private static string GetLinkCacheKey(FlowNodeViewModel node)
+        {
+            if (node == null)
+            {
+                return string.Empty;
+            }
+
+            return node.NodeId.Length > 0 ? node.NodeId : node.Name;
         }
 
         private FlowNodeViewModel FindNodeAt(Point hostPoint)
@@ -755,7 +791,25 @@ namespace Veyora.Studio.Wpf.Controls
                 return;
             }
 
-            StudioLinkPrecheckResult precheck = _viewModel != null ? _viewModel.PreviewLinkNodes(_linkSourceNode, target) : null;
+            // S-07：同一拖拽内按 (源节点键, 目标节点键) 缓存最近一次预检结果，避免每次 MouseMove 重复全流程预检。
+            string fromKey = GetLinkCacheKey(_linkSourceNode);
+            string toKey = GetLinkCacheKey(target);
+            StudioLinkPrecheckResult precheck;
+            if (_linkCueHasCache
+                && string.Equals(_linkCueCachedFromKey, fromKey, StringComparison.Ordinal)
+                && string.Equals(_linkCueCachedToKey, toKey, StringComparison.Ordinal))
+            {
+                precheck = _linkCueCachedPrecheck;
+            }
+            else
+            {
+                precheck = _viewModel != null ? _viewModel.PreviewLinkNodes(_linkSourceNode, target) : null;
+                _linkCueCachedFromKey = fromKey;
+                _linkCueCachedToKey = toKey;
+                _linkCueCachedPrecheck = precheck;
+                _linkCueHasCache = true;
+            }
+
             if (precheck == null)
             {
                 // 预检异常已在视图模型转为显式 Rejected(PrecheckFailed)，这里 null 只代表当前工程不可编辑或节点已不在当前流程。

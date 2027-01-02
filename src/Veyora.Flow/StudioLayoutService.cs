@@ -259,6 +259,104 @@ namespace Veyora.Flow
             return removed;
         }
 
+        /// <summary>
+        /// 流程重命名时同步迁移 <c>extensions["studio.layout"].flows</c> 下的流程键（保留所有节点坐标、视口与未知字段）。
+        /// 新流程键已存在且与旧名称不同时抛出 <see cref="InvalidOperationException"/>（错误信息含 STUDIO_LAYOUT_FLOW_KEY_CONFLICT）；
+        /// 旧流程键不存在（或新旧同名）时返回 false 且不改动布局。
+        /// </summary>
+        public static bool RenameFlowLayout<TStation>(
+            ProjectDocument<TStation> document,
+            string oldFlowName,
+            string newFlowName)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (string.IsNullOrWhiteSpace(oldFlowName))
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(newFlowName))
+            {
+                throw new ArgumentException("新流程名称不能为空。", nameof(newFlowName));
+            }
+
+            JObject root;
+            if (!TryGetLayoutRoot(document.Extensions, out root))
+            {
+                return false;
+            }
+
+            JObject flowsObject = TryGetChildObject(root, "flows", null);
+            if (flowsObject == null)
+            {
+                return false;
+            }
+
+            JProperty oldProperty = flowsObject.Property(oldFlowName);
+            if (oldProperty == null)
+            {
+                return false;
+            }
+
+            if (string.Equals(oldFlowName, newFlowName, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (flowsObject.Property(newFlowName) != null)
+            {
+                throw new InvalidOperationException("STUDIO_LAYOUT_FLOW_KEY_CONFLICT");
+            }
+
+            // 原地替换属性名，保留该流程在 flows 中的相对顺序与全部节点坐标、视口及未知字段。
+            oldProperty.Replace(new JProperty(newFlowName, oldProperty.Value));
+            return true;
+        }
+
+        /// <summary>
+        /// 流程删除时移除 <c>extensions["studio.layout"].flows</c> 下的对应流程键（不动其他流程与顶层未知扩展）；
+        /// 返回 true 表示实际移除了布局键，未找到时返回 false 且不改动布局。
+        /// </summary>
+        public static bool RemoveFlowLayout<TStation>(
+            ProjectDocument<TStation> document,
+            string flowName)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (string.IsNullOrWhiteSpace(flowName))
+            {
+                return false;
+            }
+
+            JObject root;
+            if (!TryGetLayoutRoot(document.Extensions, out root))
+            {
+                return false;
+            }
+
+            JObject flowsObject = TryGetChildObject(root, "flows", null);
+            if (flowsObject == null)
+            {
+                return false;
+            }
+
+            JProperty property = flowsObject.Property(flowName);
+            if (property == null)
+            {
+                return false;
+            }
+
+            property.Remove();
+            return true;
+        }
+
         internal sealed class LegacyLayoutKeyChange
         {
             internal LegacyLayoutKeyChange(string flowName, string oldKey, string newKey)

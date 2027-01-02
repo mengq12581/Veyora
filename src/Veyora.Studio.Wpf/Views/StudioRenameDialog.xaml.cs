@@ -8,8 +8,28 @@ namespace Veyora.Studio.Wpf.Views
     {
         /// <summary>初始化重命名对话框并预填当前节点显示名。</summary>
         public StudioRenameDialog(string currentName)
+            : this(currentName, null, null)
+        {
+        }
+
+        /// <summary>
+        /// 初始化重命名对话框并预填当前名称：可选覆盖标题与说明文案（如流程重命名），
+        /// 为空时保持默认的节点重命名文案。
+        /// </summary>
+        public StudioRenameDialog(string currentName, string title, string hint)
         {
             InitializeComponent();
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                Title = title;
+                TitleText.Text = title;
+            }
+
+            if (!string.IsNullOrWhiteSpace(hint))
+            {
+                HintText.Text = hint;
+            }
+
             NameBox.Text = currentName ?? string.Empty;
             Loaded += OnLoaded;
         }

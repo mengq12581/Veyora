@@ -61,6 +61,24 @@
                            IsChecked="{Binding IsModuleResultsTab, Mode=OneWay}"
                            Command="{Binding ShowModuleResultsTabCommand}" />
             </StackPanel>
+            <!-- 独立图像源下拉：仅运行完成后展示真实图像源，与画布节点选择完全独立（点选节点绝不覆盖选源）。 -->
+            <ComboBox x:Name="ImageSourceComboBox"
+                      Grid.Column="2"
+                      Width="196"
+                      Height="24"
+                      Margin="0,0,8,0"
+                      VerticalAlignment="Center"
+                      Style="{StaticResource Studio.ImageSourceComboStyle}"
+                      ItemsSource="{Binding ImageSources}"
+                      SelectedItem="{Binding SelectedImageSource, Mode=TwoWay}"
+                      ToolTip="图像数据源独立于选中节点；点选画布节点不会覆盖当前选源"
+                      Visibility="{Binding HasImageSources, Converter={StaticResource BoolToVisibility}}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayLabel}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <Border Grid.Column="2"
                     Height="24"
                     Margin="0,0,8,0"
@@ -70,7 +88,8 @@
                     BorderThickness="1"
                     CornerRadius="4"
                     Padding="6,0"
-                    ToolTip="图像数据源独立于选中节点；真实图像接入后可切换">
+                    ToolTip="运行流程后显示真实图像源；图像源独立于选中节点"
+                    Visibility="{Binding HasImageSources, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <controls:StudioIcon IconKey="Image" Width="12" Height="12" Foreground="{StaticResource Studio.Brush.Text3}" />
                 <TextBlock Text="尚无图像源" Margin="5,0,0,0" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text3}" />
@@ -98,7 +117,7 @@
                          FontWeight="SemiBold"
                          Foreground="{StaticResource Studio.Brush.Text2}"
                          HorizontalAlignment="Center" />
-              <TextBlock Text="当前工作台首批仅打通工程与工作台外壳；接入采集/执行服务后在此显示真实图像与叠加层，不展示模拟图像或模拟结果。"
+              <TextBlock Text="运行流程后在此显示真实运行图像与叠加层；未运行时保持空态，不展示模拟图像。"
                          Margin="0,5,0,0"
                          FontSize="10.5"
                          Foreground="{StaticResource Studio.Brush.Text3}"
@@ -116,7 +135,11 @@
                   CornerRadius="3"
                   Padding="6,1"
                   IsHitTestVisible="False">
-            <TextBlock Text="无图像 · 尚未执行" FontSize="9.5" FontFamily="Consolas" Foreground="#FFC3CCD6" />
+            <TextBlock x:Name="ImageStatusPill"
+                       Text="{Binding ImageStatusText}"
+                       FontSize="9.5"
+                       FontFamily="Consolas"
+                       Foreground="#FFC3CCD6" />
           </Border>
           <Border HorizontalAlignment="Left"
                   VerticalAlignment="Bottom"
@@ -192,7 +215,7 @@
                     </Style>
                   </TextBlock.Style>
                 </TextBlock>
-                <TextBlock Text="以上为工具定义输出端口；尚未运行流程，结果列保持空态，不展示模拟数据。"
+                <TextBlock Text="以上为工具定义输出端口；未运行/已禁用/已跳过/算法失败的节点结果列保持空态“—”，运行完成后显示本轮真实输出。"
                            Margin="0,8,0,0"
                            FontSize="9.5"
                            Foreground="{StaticResource Studio.Brush.Text4}"
@@ -204,7 +227,7 @@
                           Margin="0,26,0,18">
                 <controls:StudioIcon IconKey="Node" Width="26" Height="26" Foreground="#FF46515E" HorizontalAlignment="Center" />
                 <TextBlock Text="未选择节点" Margin="0,7,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" HorizontalAlignment="Center" />
-                <TextBlock Text="在流程画布单击节点，查看该工具的输入/输出端口定义；真实运行结果将在执行服务接入后显示。"
+                <TextBlock Text="在流程画布单击节点，查看该工具的输入/输出端口定义；运行流程后此处显示该节点本轮真实输出。"
                            Margin="0,4,0,0"
                            FontSize="10"
                            Foreground="{StaticResource Studio.Brush.Text3}"
@@ -283,7 +306,7 @@
                     BorderThickness="1"
                     CornerRadius="3"
                     Padding="5,1">
-              <TextBlock Text="空态 · 无真实结果" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text3}" />
+              <TextBlock x:Name="ResultSummaryBadge" Text="{Binding ResultSummaryBadgeText}" FontSize="9.5" Foreground="{StaticResource Studio.Brush.Text3}" />
             </Border>
           </Grid>
         </Border>
@@ -351,7 +374,7 @@
 
                 <DockPanel Margin="0,6,0,0" LastChildFill="True">
                   <controls:StudioIcon DockPanel.Dock="Left" IconKey="Info" Width="12" Height="12" Foreground="{StaticResource Studio.Brush.Text3}" VerticalAlignment="Top" Margin="0,1,5,0" />
-                  <TextBlock Text="尚无运行结果：当前仅展示节点定义与空态，接入执行服务后此处显示真实输出；不展示模拟成功数据。"
+                  <TextBlock Text="运行后显示本轮真实输出；未运行/未执行节点保持空态“—”，不展示模拟数据。"
                              FontSize="9.5"
                              LineHeight="14"
                              Foreground="{StaticResource Studio.Brush.Text4}"
@@ -369,7 +392,7 @@
                            FontWeight="SemiBold"
                            Foreground="{StaticResource Studio.Brush.Text2}"
                            HorizontalAlignment="Center" />
-                <TextBlock Text="在流程画布单击节点查看其输出端口定义；真实执行结果将在执行服务接入后显示，不展示模拟数据。"
+                <TextBlock Text="在流程画布单击节点查看其输出端口定义；运行流程后显示本轮真实结果，未运行或未执行节点保持空态“—”，不展示模拟数据。"
                            Margin="0,4,0,0"
                            FontSize="10"
                            Foreground="{StaticResource Studio.Brush.Text3}"
@@ -381,9 +404,10 @@
           </ScrollViewer>
         </Grid>
 
-        <!-- 历史结果（无执行历史空态） -->
+        <!-- 历史结果：真实不可变运行历史列表（最新在前；点击“定位首错”跳转对应流程顶层出错节点） -->
         <Grid Grid.Row="1" Visibility="{Binding IsHistoryResultTab, Converter={StaticResource BoolToVisibility}}">
-          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
+                      Visibility="{Binding HasRunHistory, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
             <controls:StudioIcon IconKey="Flow" Width="26" Height="26" Foreground="#FF46515E" HorizontalAlignment="Center" />
             <TextBlock Text="暂无执行历史"
                        Margin="0,7,0,0"
@@ -391,7 +415,7 @@
                        FontWeight="SemiBold"
                        Foreground="{StaticResource Studio.Brush.Text2}"
                        HorizontalAlignment="Center" />
-            <TextBlock Text="执行记录将在流程执行服务接入后，按执行序号、时间与模块数据列出；当前不展示模拟历史。"
+            <TextBlock Text="点击工具栏「运行流程」执行当前流程后，将按执行序号、时间、流程、状态与耗时列出不可变历史记录。"
                        Margin="0,4,0,0"
                        FontSize="10"
                        Foreground="{StaticResource Studio.Brush.Text3}"
@@ -399,6 +423,47 @@
                        TextWrapping="Wrap"
                        MaxWidth="360" />
           </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled"
+                        Visibility="{Binding HasRunHistory, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl ItemsSource="{Binding RunHistory}" Margin="10,8,10,8">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Margin="0,0,0,5"
+                          Padding="8,5,8,5"
+                          Background="{StaticResource Studio.Brush.CellBg}"
+                          BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                          BorderThickness="1"
+                          CornerRadius="4">
+                    <StackPanel>
+                      <WrapPanel Orientation="Horizontal">
+                        <Border Background="{StaticResource Studio.Brush.TagBg}" CornerRadius="3" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding SequenceNumber, StringFormat='#{0}'}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text2}" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                          <Ellipse Width="7" Height="7" Fill="{Binding OverallState, Converter={StaticResource StudioRunStateBrush}}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding OverallState, Converter={StaticResource StudioRunStateText}}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text}" Margin="4,0,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding FlowName}" FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding TotalElapsedMs, StringFormat='{}{0:0.##} ms'}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text3}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <Button Content="定位首错"
+                                Style="{StaticResource Studio.DialogButtonStyle}"
+                                Height="22"
+                                Padding="9,0"
+                                FontSize="10"
+                                Command="{Binding DataContext.JumpToHistoryIssueCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                CommandParameter="{Binding}"
+                                Visibility="{Binding FirstIssue, Converter={StaticResource NullToVisibility}}" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding FirstIssueSummary}" FontSize="10" Foreground="{StaticResource Studio.Brush.Text2}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding KeyMetricsSummary, StringFormat='关键输出：{0}'}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource Studio.Brush.Text4}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
         </Grid>
 
         <!-- 帮助（真实操作说明，非运行结果） -->
@@ -413,7 +478,7 @@
               <TextBlock FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text2}" TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,6"
                          Text="画布：单击节点选中并联动右侧结果与面包屑；双击节点打开只读参数浮窗（显示节点真实参数与输出端口，B-2 编辑器尚未实现）；拖动节点可调整布局并写入 studio.layout，滚轮缩放、拖动空白平移并保存视口；单击空白取消选择，Esc 关闭参数浮窗。" />
               <TextBlock FontSize="10.5" Foreground="{StaticResource Studio.Brush.Text3}" TextWrapping="Wrap" LineHeight="17"
-                         Text="数据口径：当前首批未接入执行与采集服务，图像区、模块结果、当前结果与历史结果均显示空态，不展示任何模拟成功或模拟数值。含未安装扩展（如 6418 专用工具/工站数据）的旧工程仅允许只读查看并明确提示，禁止升级、编辑与保存，以免破坏引用。" />
+                         Text="数据口径：已接入离线调试运行（不连接产线设备与采集硬件），点击「运行流程」后，图像区、模块结果、当前结果与历史结果均显示本轮真实计算与离线回放结果；未运行、禁用、跳过、失败或取消的节点保持空态“—”，不展示任何模拟成功或模拟数值。含未安装扩展（如 6418 专用工具/工站数据）的旧工程仅允许只读查看并明确提示，禁止升级、编辑与保存，以免破坏引用。" />
             </StackPanel>
           </ScrollViewer>
         </Grid>

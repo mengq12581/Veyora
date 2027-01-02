@@ -24,6 +24,8 @@ namespace Veyora.Studio.Wpf
         private StudioWindowViewModel _viewModel;
         private FrameworkElement _pressedToolCard;
         private ToolCardViewModel _pressedTool;
+        private bool _closeInProgress;
+        private bool _closeAllowed;
 
         /// <summary>使用工作台视图模型初始化主窗口（工具卡拖入使用真实平台目录构造节点创建服务）。</summary>
         public MainWindow(StudioWindowViewModel viewModel)
@@ -107,6 +109,23 @@ namespace Veyora.Studio.Wpf
             {
                 _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             }
+
+            // 显式释放公共图像画布（AutoDisposeOnUnload=False 不会在关闭时自动销毁）与视图模型持有的调试会话/帧快照。
+            // 画布释放异常不得跳过视图模型释放，故以 try/finally 保证两者均被执行。
+            try
+            {
+                if (RightZone != null)
+                {
+                    RightZone.DisposeViewer();
+                }
+            }
+            finally
+            {
+                if (_viewModel != null)
+                {
+                    _viewModel.Dispose();
+                }
+            }
         }
 
         private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -178,9 +197,134 @@ namespace Veyora.Studio.Wpf
                 _toolDropController.Cancel(ToolDragCancelReason.Aborted);
             }
 
-            if (_viewModel != null && !_viewModel.TryClose())
+            if (_viewModel == null || _closeAllowed)
+            {
+                return;
+            }
+
+            // 防重入标记必须先于忙闲分流判断：异步排空进行中再次收到 Closing 一律取消本次关闭，避免重复启动收敛流程。
+            if (_closeInProgress)
             {
                 e.Cancel = true;
+                return;
+            }
+
+            if (!_viewModel.HasPendingWork)
+            {
+                // 非繁忙路径保持同步判定（兼容离屏/无 Dispatcher 消息循环的测试关闭流程）。
+                if (!_viewModel.TryClose())
+                {
+                    e.Cancel = true;
+                }
+
+                return;
+            }
+
+            // 有在途运行或工程 I/O：先取消关闭，异步有界取消并排空全部在途任务后再复核未保存改动并安全关闭。
+            e.Cancel = true;
+            _closeInProgress = true;
+            BeginBoundedCloseAsync();
+        }
+
+        private async void BeginBoundedCloseAsync()
+        {
+            bool allow = false;
+            try
+            {
+                allow = await _viewModel.TryCloseAsync();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                _viewModel.ReportFailure("关闭前收敛失败", ex);
+                allow = false;
+            }
+
+            if (!allow || _viewModel == null)
+            {
+                // 用户取消关闭、排空超时、保存未完成或异常：未放行关闭，立即复位重入标记允许稍后再次发起关闭；
+                // 视图模型的关闭冻结已在其 TryCloseAsync 内同步复位。
+                _closeInProgress = false;
+                return;
+            }
+
+            if (!IsVisible)
+            {
+                // 放行后窗口已不可见：撤销放行并解除视图模型关闭冻结，不排队二次关闭。
+                RestoreViewModelAfterAbortedClose();
+                _closeInProgress = false;
+                return;
+            }
+
+            // 统一经 Dispatcher.BeginInvoke 延后到当前 Closing 事件返回之后再触发二次 Close()，
+            // 绝不在 Closing 同步栈内重入 Close()，避免 WPF 拒绝重入并抛出未处理异常。
+            // _closeInProgress 必须保持到本回调真正执行完毕，期间任何再次关闭请求一律被拦截，
+            // 避免排队窗口内出现“已被放行却又开始新工作”的关闭竞态。
+            Action finishClose = () =>
+            {
+                bool restart = false;
+                try
+                {
+                    if (_closeAllowed)
+                    {
+                        return;
+                    }
+
+                    if (!IsVisible)
+                    {
+                        // 回调执行时窗口已不可见：撤销放行并解除视图模型关闭冻结。
+                        RestoreViewModelAfterAbortedClose();
+                        return;
+                    }
+
+                    if (_viewModel == null || !_viewModel.IsCloseApprovalStillValid())
+                    {
+                        // 排队期间出现新的在途任务、会话变更或工程未保存状态变化：撤销放行、
+                        // 解除视图模型关闭冻结，并在回调结束时重新走有界排空、保存确认与二次关闭排队。
+                        RestoreViewModelAfterAbortedClose();
+                        restart = true;
+                        return;
+                    }
+
+                    _closeAllowed = true;
+                    try
+                    {
+                        Close();
+                    }
+                    catch (Exception ex) when (IsRecoverable(ex))
+                    {
+                        RestoreViewModelAfterAbortedClose();
+                        System.Diagnostics.Trace.TraceWarning("关闭前排空完成后二次关闭窗口失败：{0}", ex.Message);
+                    }
+                }
+                finally
+                {
+                    _closeInProgress = false;
+                    if (restart)
+                    {
+                        _closeInProgress = true;
+                        BeginBoundedCloseAsync();
+                    }
+                }
+            };
+
+            try
+            {
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(finishClose));
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                RestoreViewModelAfterAbortedClose();
+                _closeInProgress = false;
+                System.Diagnostics.Trace.TraceWarning("调度二次关闭窗口失败：{0}", ex.Message);
+            }
+        }
+
+        private void RestoreViewModelAfterAbortedClose()
+        {
+            _closeAllowed = false;
+            if (_viewModel != null)
+            {
+                _viewModel.ResetClosingState();
             }
         }
 
@@ -446,11 +590,11 @@ namespace Veyora.Studio.Wpf
         private void OnToolDropCompleted(object sender, ToolNodeDropEventArgs e)
         {
             EndToolDragVisual();
+            bool applied = false;
             if (_viewModel != null)
             {
                 // 真实工作台接线：创建成功后立即把新节点同步到画布/选中/浮窗/脏状态，再通知外部订阅方。
                 // ApplyDroppedNode 返回 false（流程已切换/已同步）或抛异常时，文档已被创建服务修改，必须显式报告同步失败并保持脏状态。
-                bool applied = false;
                 Exception syncFailure = null;
                 try
                 {
@@ -467,10 +611,14 @@ namespace Veyora.Studio.Wpf
                 }
             }
 
-            EventHandler<ToolNodeDropEventArgs> handler = ToolNodeDropped;
-            if (handler != null)
+            // R-01：仅当界面同步真正应用成功时才对外触发 ToolNodeDropped，避免失败时误报已应用。
+            if (applied)
             {
-                handler(this, e);
+                EventHandler<ToolNodeDropEventArgs> handler = ToolNodeDropped;
+                if (handler != null)
+                {
+                    handler(this, e);
+                }
             }
         }
 

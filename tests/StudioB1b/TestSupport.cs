@@ -305,6 +305,14 @@ namespace Veyora.Studio.B1b.Tests
 
         public List<string> DeleteImpactConfirmMessages { get; } = new List<string>();
 
+        public Queue<string> FlowRenameAnswers { get; } = new Queue<string>();
+
+        public List<string> FlowRenameRequests { get; } = new List<string>();
+
+        public Queue<bool> FlowDeleteConfirmChoices { get; } = new Queue<bool>();
+
+        public List<string> FlowDeleteConfirmRequests { get; } = new List<string>();
+
         public int OpenDialogRequests { get; private set; }
 
         public int ImportDialogRequests { get; private set; }
@@ -355,6 +363,18 @@ namespace Veyora.Studio.B1b.Tests
         {
             DeleteImpactConfirmMessages.Add(message ?? string.Empty);
             return DeleteImpactConfirmChoices.Count > 0 && DeleteImpactConfirmChoices.Dequeue();
+        }
+
+        public string PromptFlowRename(string currentName)
+        {
+            FlowRenameRequests.Add(currentName ?? string.Empty);
+            return FlowRenameAnswers.Count > 0 ? FlowRenameAnswers.Dequeue() : null;
+        }
+
+        public bool ConfirmFlowDelete(string flowName, int nodeCount)
+        {
+            FlowDeleteConfirmRequests.Add((flowName ?? string.Empty) + ":" + nodeCount);
+            return FlowDeleteConfirmChoices.Count > 0 && FlowDeleteConfirmChoices.Dequeue();
         }
     }
 

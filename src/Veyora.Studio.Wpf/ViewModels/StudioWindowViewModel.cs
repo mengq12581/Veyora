@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 using CommunityToolkit.Mvvm.Input;
 
@@ -12,9 +14,13 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 using Veyora.Flow;
+using Veyora.Halcon;
+using Veyora.Studio.Wpf.Debugging;
 using Veyora.Studio.Wpf.Editing.Drop;
+using Veyora.Studio.Wpf.Editing.Flows;
 using Veyora.Studio.Wpf.Editing.Links;
 using Veyora.Studio.Wpf.Editing.Nodes;
+using Veyora.Studio.Wpf.Media;
 using Veyora.Studio.Wpf.Services;
 using Veyora.Wpf.Common.ViewModels;
 
@@ -32,6 +38,7 @@ namespace Veyora.Studio.Wpf.ViewModels
         private const string BrandWorkbenchText = "视觉工作台";
 
         private readonly IStudioProjectGateway _gateway;
+        private readonly IStudioAsyncProjectGateway _asyncGateway;
         private readonly IStudioDialogService _dialogs;
         private readonly Dictionary<string, VisionToolDescriptor> _descriptors;
         private readonly List<string> _logHistory = new List<string>();
@@ -39,6 +46,12 @@ namespace Veyora.Studio.Wpf.ViewModels
         private readonly NodeEditService _nodeEditService;
         private readonly NodeEditMenuBuilder _nodeEditMenuBuilder;
         private readonly IStudioLinkEditService _linkEditService;
+        private readonly StudioFlowManagementService _flowManagement;
+        private readonly IStudioDebugSession _debugSession;
+        private readonly Func<StudioProjectSessionData, StudioDebugRunOptions> _debugRunOptionsFactory;
+        private readonly StudioRunHistoryStore _runHistoryStore;
+        private readonly StudioImageSourceSelectionController _imageSelection;
+        private readonly StudioPortResultProjector _portProjector;
         private NodeParameterClipboard _parameterClipboard = NodeParameterClipboard.Empty;
 
         private StudioProjectSessionData _session;
@@ -48,6 +61,27 @@ namespace Veyora.Studio.Wpf.ViewModels
         private string _logText = string.Empty;
         private string _lastDirectory;
         private string _lastLinkPreviewFailure;
+
+        private bool _isProjectBusy;
+        private string _busyMessage = string.Empty;
+        private CancellationTokenSource _projectIoCts;
+        private Task _activeProjectIoTask;
+        private bool _lastProjectIoCanceled;
+        private bool _isClosing;
+        private StudioCloseApprovalSnapshot _closeApprovalSnapshot;
+
+        private bool _isRunning;
+        private bool _isDisposed;
+        private IReadOnlyDictionary<string, StudioNodeRunSnapshot> _lastNodeSnapshots;
+        private StudioFirstIssueInfo _firstIssue;
+        private StudioNodeRunState _lastRunOverallState = StudioNodeRunState.NotRun;
+        private bool _hasRunResult;
+        private string _runElapsedText = "—";
+        private string _firstIssueBannerText = string.Empty;
+        private int _lastRunBusGuardCount;
+        private long _displayFrameVersion;
+        private StudioImageSourceItem _selectedImageSource;
+        private bool _isSyncingImageSelection;
 
         private StudioLayoutMode _layoutMode = StudioLayoutMode.Balanced;
         private double _splitRatio = StudioCanvasMetrics.BalancedSplitRatio;
@@ -69,12 +103,20 @@ namespace Veyora.Studio.Wpf.ViewModels
         private string _parameterRowsEmptyText = "该节点没有参数记录。";
 
         /// <summary>创建主视图模型并绑定命令与工具目录分类。</summary>
+        /// <param name="gateway">工程访问网关（实现 <see cref="IStudioAsyncProjectGateway"/> 时启用异步可取消 I/O；否则自动回退兼容同步）。</param>
+        /// <param name="dialogs">界面交互边界（对话框与文件选择器）。</param>
+        /// <param name="toolDescriptors">真实平台工具描述目录。</param>
+        /// <param name="debugSession">可选调试运行会话；为 null 时自动创建并由视图模型释放。</param>
+        /// <param name="debugRunOptionsFactory">可选调试运行选项工厂（集成测试可注入基线目录/平台依赖）；为 null 时使用会话资源根与默认策略。</param>
         public StudioWindowViewModel(
             IStudioProjectGateway gateway,
             IStudioDialogService dialogs,
-            IEnumerable<VisionToolDescriptor> toolDescriptors)
+            IEnumerable<VisionToolDescriptor> toolDescriptors,
+            IStudioDebugSession debugSession = null,
+            Func<StudioProjectSessionData, StudioDebugRunOptions> debugRunOptionsFactory = null)
         {
             _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
+            _asyncGateway = gateway as IStudioAsyncProjectGateway;
             _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
             if (toolDescriptors == null)
             {
@@ -97,6 +139,12 @@ namespace Veyora.Studio.Wpf.ViewModels
             _nodeEditService = new NodeEditService();
             _nodeEditMenuBuilder = new NodeEditMenuBuilder(_nodeEditService);
             _linkEditService = new StudioLinkEditService();
+            _flowManagement = new StudioFlowManagementService();
+            _debugSession = debugSession ?? new StudioDebugSession();
+            _debugRunOptionsFactory = debugRunOptionsFactory;
+            _runHistoryStore = new StudioRunHistoryStore();
+            _imageSelection = new StudioImageSourceSelectionController();
+            _portProjector = new StudioPortResultProjector();
 
             ToolCategories = StudioToolCatalog.BuildCategories(ordered);
             ToolCountNumber = ordered.Count.ToString(CultureInfo.InvariantCulture);
@@ -106,16 +154,25 @@ namespace Veyora.Studio.Wpf.ViewModels
             SelectedNodeOutputRows = new ObservableCollection<PortRowViewModel>();
             ParameterPopupRows = new ObservableCollection<ParameterRowViewModel>();
             ParameterPopupPortRows = new ObservableCollection<PortRowViewModel>();
+            ImageSources = new ObservableCollection<StudioImageSourceItem>();
+            RunHistory = new ObservableCollection<StudioRunHistoryEntry>();
 
-            NewProjectCommand = new RelayCommand(NewProject);
-            OpenProjectCommand = new RelayCommand(OpenProject);
-            ImportLegacyProjectCommand = new RelayCommand(ImportLegacyProject);
-            SaveCommand = new RelayCommand(Save, () => CanSave);
-            SaveAsCommand = new RelayCommand(SaveAs, () => CanSave);
+            NewProjectCommand = new StudioProjectIoCommand(NewProject, NewProjectAsync, () => !IsProjectBusy && !IsRunning && !_isClosing);
+            OpenProjectCommand = new StudioProjectIoCommand(OpenProject, OpenProjectAsync, () => !IsProjectBusy && !IsRunning && !_isClosing);
+            ImportLegacyProjectCommand = new StudioProjectIoCommand(ImportLegacyProject, ImportLegacyProjectAsync, () => !IsProjectBusy && !IsRunning && !_isClosing);
+            SaveCommand = new StudioProjectIoCommand(Save, () => SaveCommandAsync(false), () => CanSave && !IsProjectBusy && !IsRunning && !_isClosing);
+            SaveAsCommand = new StudioProjectIoCommand(SaveAs, () => SaveCommandAsync(true), () => CanSave && !IsProjectBusy && !IsRunning && !_isClosing);
+            CancelProjectIoCommand = new RelayCommand(CancelProjectIo, () => IsProjectBusy);
+            RenameFlowCommand = new RelayCommand<StudioFlowTabViewModel>(RenameFlow, CanRenameFlow);
+            DeleteFlowCommand = new RelayCommand<StudioFlowTabViewModel>(DeleteFlow, CanDeleteFlow);
+            RunFlowCommand = new RelayCommand(RunFlow, () => CanRunFlow);
+            StopFlowCommand = new RelayCommand(StopFlow, () => IsRunning);
+            JumpToFirstIssueCommand = new RelayCommand(JumpToFirstIssue, () => _firstIssue != null);
+            JumpToHistoryIssueCommand = new RelayCommand<StudioRunHistoryEntry>(JumpToHistoryIssue, entry => entry != null && entry.FirstIssue != null);
             SetBalancedLayoutCommand = new RelayCommand(() => SetLayoutMode(StudioLayoutMode.Balanced));
             SetDebugLayoutCommand = new RelayCommand(() => SetLayoutMode(StudioLayoutMode.Debug));
             ResetSplitCommand = new RelayCommand(ResetSplitRatio);
-            AddFlowCommand = new RelayCommand(AddFlow, () => CanEdit);
+            AddFlowCommand = new RelayCommand(AddFlow, () => CanEdit && !IsProjectBusy && !IsRunning);
             SelectFlowCommand = new RelayCommand<StudioFlowTabViewModel>(SelectFlowTab);
             SelectNodeCommand = new RelayCommand<FlowNodeViewModel>(SelectNode);
             ClearSelectionCommand = new RelayCommand(() => SelectNode(null));
@@ -142,19 +199,40 @@ namespace Veyora.Studio.Wpf.ViewModels
         public string BrandSubtitle => BrandWorkbenchText;
 
         /// <summary>新建工程命令。</summary>
-        public IRelayCommand NewProjectCommand { get; }
+        public StudioProjectIoCommand NewProjectCommand { get; }
 
         /// <summary>打开 .VY 工程命令。</summary>
-        public IRelayCommand OpenProjectCommand { get; }
+        public StudioProjectIoCommand OpenProjectCommand { get; }
 
         /// <summary>导入旧版 *.rvproj.json 工程命令（只读原件，内存升级）。</summary>
-        public IRelayCommand ImportLegacyProjectCommand { get; }
+        public StudioProjectIoCommand ImportLegacyProjectCommand { get; }
 
         /// <summary>保存命令（无原生路径时自动进入另存为）。</summary>
-        public IRelayCommand SaveCommand { get; }
+        public StudioProjectIoCommand SaveCommand { get; }
 
         /// <summary>另存为 .VY 命令。</summary>
-        public IRelayCommand SaveAsCommand { get; }
+        public StudioProjectIoCommand SaveAsCommand { get; }
+
+        /// <summary>取消当前在途工程 I/O 命令。</summary>
+        public IRelayCommand CancelProjectIoCommand { get; }
+
+        /// <summary>重命名流程页签命令（参数为目标页签；为 null 时作用于当前选中流程）。</summary>
+        public IRelayCommand<StudioFlowTabViewModel> RenameFlowCommand { get; }
+
+        /// <summary>删除流程页签命令（参数为目标页签；为 null 时作用于当前选中流程）。</summary>
+        public IRelayCommand<StudioFlowTabViewModel> DeleteFlowCommand { get; }
+
+        /// <summary>运行当前流程命令（离线调试运行引擎）。</summary>
+        public IRelayCommand RunFlowCommand { get; }
+
+        /// <summary>请求停止当前在途运行命令。</summary>
+        public IRelayCommand StopFlowCommand { get; }
+
+        /// <summary>跳转并选中本轮首错顶层节点命令。</summary>
+        public IRelayCommand JumpToFirstIssueCommand { get; }
+
+        /// <summary>跳转历史记录首错节点命令。</summary>
+        public IRelayCommand<StudioRunHistoryEntry> JumpToHistoryIssueCommand { get; }
 
         /// <summary>切到均衡编辑布局。</summary>
         public IRelayCommand SetBalancedLayoutCommand { get; }
@@ -447,6 +525,194 @@ namespace Veyora.Studio.Wpf.ViewModels
             }
         }
 
+        /// <summary>是否正在执行工程新建/打开/导入/保存（忙碌期间禁用重入与运行/编辑命令）。</summary>
+        public bool IsProjectBusy
+        {
+            get => _isProjectBusy;
+            private set => _isProjectBusy = value;
+        }
+
+        /// <summary>当前工程 I/O 忙碌说明（空闲时为空字符串）。</summary>
+        public string BusyMessage
+        {
+            get => _busyMessage;
+            private set => _busyMessage = value ?? string.Empty;
+        }
+
+        private bool CanRunProjectIo => !IsProjectBusy;
+
+        #endregion
+
+        #region 离线调试运行、独立图像选源与历史状态
+
+        private static readonly IReadOnlyDictionary<string, StudioNodeRunSnapshot> EmptyNodeSnapshots =
+            new ReadOnlyDictionary<string, StudioNodeRunSnapshot>(
+                new Dictionary<string, StudioNodeRunSnapshot>(StringComparer.Ordinal));
+
+        /// <summary>是否正在后台运行当前流程（含停止排空中）。</summary>
+        public bool IsRunning
+        {
+            get => _isRunning;
+            private set => _isRunning = value;
+        }
+
+        /// <summary>是否存在在途运行或工程 I/O（供主窗口关闭前决定是否先异步取消并排空）。</summary>
+        public bool HasPendingWork => _isRunning || _isProjectBusy || (_debugSession != null && _debugSession.IsRunning);
+
+        /// <summary>
+        /// 是否处于关闭排空/放行流程中：置位期间冻结外部新运行与新工程 I/O（关闭流程内部的未保存确认保存不受影响），
+        /// 取消关闭、排空超时或主窗口撤销放行后复位；确认放行关闭时保持置位直至窗口实际关闭。
+        /// </summary>
+        public bool IsClosing => _isClosing;
+
+        /// <summary>视图模型是否已释放（主窗口关闭后为 true）。</summary>
+        public bool IsDisposed => _isDisposed;
+
+        /// <summary>是否允许发起当前流程的运行（需已打开可编辑工程且无运行/I/O 在途、未处于关闭冻结）。</summary>
+        public bool CanRunFlow => _session != null && _selectedFlow != null && !_session.IsReadOnlyProtected && !IsProjectBusy && !IsRunning && !_isClosing;
+
+        /// <summary>是否已产生至少一轮运行结果（含取消/失败）。</summary>
+        public bool HasRunResult => _hasRunResult;
+
+        /// <summary>本轮或最近一轮是否存在首错/首异常定位信息。</summary>
+        public bool HasFirstIssue => _firstIssue != null;
+
+        /// <summary>最近一轮运行的首错定位信息（全部通过或流程级取消无具体节点时为 null）。</summary>
+        public StudioFirstIssueInfo FirstIssue => _firstIssue;
+
+        /// <summary>最近一轮运行的整流程汇总状态。</summary>
+        public StudioNodeRunState LastRunOverallState => _lastRunOverallState;
+
+        /// <summary>最近一轮运行捕获并清空数据总线后仍存活的 HALCON 图像守卫数量（健康状态恒为 0）。</summary>
+        public int LastRunBusGuardCount => _lastRunBusGuardCount;
+
+        /// <summary>最近一轮运行的节点不可变运行态快照（重置后为空字典）。</summary>
+        public IReadOnlyDictionary<string, StudioNodeRunSnapshot> LastNodeSnapshots => _lastNodeSnapshots ?? EmptyNodeSnapshots;
+
+        /// <summary>最近一轮运行的流程总耗时文本（尚未运行时为“—”）。</summary>
+        public string RunElapsedText => _runElapsedText;
+
+        /// <summary>画布顶部首错/结果定位条文案（尚未运行时为空字符串）。</summary>
+        public string FirstIssueBannerText => _firstIssueBannerText;
+
+        /// <summary>结果区头部运行状态徽标文案。</summary>
+        public string ResultSummaryBadgeText
+        {
+            get
+            {
+                if (!_hasRunResult)
+                {
+                    return "空态 · 尚无运行结果";
+                }
+
+                return "最近运行 · " + StudioRunStateFormat.ToText(_lastRunOverallState);
+            }
+        }
+
+        /// <summary>当前工程的不可变运行历史列表（最新在前；切工程时重置）。</summary>
+        public ObservableCollection<StudioRunHistoryEntry> RunHistory { get; }
+
+        /// <summary>是否存在运行历史。</summary>
+        public bool HasRunHistory => RunHistory.Count > 0;
+
+        /// <summary>当前运行媒体快照提供的图像源下拉项（独立于节点选择）。</summary>
+        public ObservableCollection<StudioImageSourceItem> ImageSources { get; }
+
+        /// <summary>是否有可展示的图像源。</summary>
+        public bool HasImageSources => ImageSources.Count > 0;
+
+        /// <summary>
+        /// 右侧当前选中的图像源（与节点选择完全独立：点选画布节点绝不改变本属性）。
+        /// 赋值仅接受当前快照中存在的图像源键；未命中时保持原选源不变。
+        /// </summary>
+        public StudioImageSourceItem SelectedImageSource
+        {
+            get => _selectedImageSource;
+            set
+            {
+                if (ReferenceEquals(_selectedImageSource, value))
+                {
+                    return;
+                }
+
+                if (_isSyncingImageSelection)
+                {
+                    _selectedImageSource = value;
+                    OnPropertyChanged(nameof(SelectedImageSource));
+                    return;
+                }
+
+                if (value == null || _imageSelection.IsDisposed)
+                {
+                    // 空列表同步过程中 ComboBox 可能回写 null：不将有效选源清空，清空统一由控制器/重置路径驱动。
+                    return;
+                }
+
+                if (!_imageSelection.SelectSource(value.Key))
+                {
+                    return;
+                }
+
+                _selectedImageSource = _imageSelection.SelectedItem ?? value;
+                OnPropertyChanged(nameof(SelectedImageSource));
+                RaiseSelectedImageProperties();
+                BumpDisplayFrameVersion();
+            }
+        }
+
+        /// <summary>是否存在选中的图像源。</summary>
+        public bool HasSelectedImageSource => _selectedImageSource != null;
+
+        /// <summary>当前选中图像源的来源摘要（如 “图像采集0.图像”）；未选中时为空字符串。</summary>
+        public string SelectedImageSourceSummary
+        {
+            get
+            {
+                StudioImageSourceItem item = _selectedImageSource;
+                if (item == null)
+                {
+                    return string.Empty;
+                }
+
+                return item.NodeName + "." + item.PortDisplayName;
+            }
+        }
+
+        /// <summary>图像区右下角状态胶囊文本（真实分辨率或空态说明）。</summary>
+        public string ImageStatusText
+        {
+            get
+            {
+                StudioImageSourceItem item = _selectedImageSource;
+                if (item == null)
+                {
+                    return "无图像 · 尚未执行";
+                }
+
+                return item.WidthPx.ToString(CultureInfo.InvariantCulture) + " × "
+                    + item.HeightPx.ToString(CultureInfo.InvariantCulture) + " · "
+                    + item.ChannelCount.ToString(CultureInfo.InvariantCulture) + "ch";
+            }
+        }
+
+        /// <summary>显示帧版本号：每次应用新运行快照、切换选源或清空时递增，供右侧图像控件同步副本帧。</summary>
+        public long DisplayFrameVersion => _displayFrameVersion;
+
+        /// <summary>
+        /// 为右侧图像控件生成当前选中图像源的独立显示副本（调用方移交 <c>VisionCanvasControl.SetFrame(copy, takeOwnership: true)</c>）；
+        /// 无选中或复制失败时返回 false 且 <paramref name="displayCopy"/> 为 null。
+        /// </summary>
+        public bool TryCreateDisplayFrameCopy(out VisionFrameSnapshot displayCopy)
+        {
+            displayCopy = null;
+            if (_isDisposed || _imageSelection.IsDisposed)
+            {
+                return false;
+            }
+
+            return _imageSelection.CreateOwnedDisplayFrameCopy(out displayCopy);
+        }
+
         #endregion
 
         #region 布局模式与右侧页签
@@ -635,7 +901,26 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <summary>新建 v3 工程（有未保存改动时先提示保存/不保存/取消）。</summary>
         public void NewProject()
         {
+            if (_isClosing)
+            {
+                StatusMessage = "窗口正在关闭，已忽略新建工程请求";
+                AppendLog("已取消新建工程：窗口正在关闭");
+                return;
+            }
+
+            if (IsRunning)
+            {
+                StatusMessage = "流程正在运行中，无法新建工程，请先停止运行";
+                AppendLog("已取消新建工程：流程运行中");
+                return;
+            }
+
             if (!ConfirmAbandonCurrentChanges("新建工程"))
+            {
+                return;
+            }
+
+            if (!StopDebugRunBeforeProjectSwitch("新建工程"))
             {
                 return;
             }
@@ -653,9 +938,59 @@ namespace Veyora.Studio.Wpf.ViewModels
             }
         }
 
+        /// <summary>可取消异步新建 v3 工程（忙碌防重入，取消/失败保持当前现场零污染）。</summary>
+        public async Task NewProjectAsync()
+        {
+            if (IsProjectBusy || IsRunning || _isClosing)
+            {
+                return;
+            }
+
+            if (!await ConfirmAbandonCurrentChangesAsync("新建工程"))
+            {
+                return;
+            }
+
+            await ExecuteProjectIoAsync("新建工程", "正在新建工程…", async ct =>
+            {
+                // 必须先取消并排空旧运行，再经网关创建新会话（网关会在成功提交时释放旧会话的 ResourceRoot）。
+                if (!await StopDebugRunBeforeProjectSwitchAsync("新建工程"))
+                {
+                    return;
+                }
+
+                ct.ThrowIfCancellationRequested();
+                StudioProjectSessionData created = _asyncGateway != null
+                    ? await _asyncGateway.CreateNewAsync(ct)
+                    : await Task.Run(() => { ct.ThrowIfCancellationRequested(); return _gateway.CreateNew(); }, ct);
+                if (_isDisposed)
+                {
+                    return;
+                }
+
+                ApplySession(created);
+                StatusMessage = "已新建工程";
+                AppendLog("已新建工程（v3 · 节点 ID 模式，尚未保存）");
+            });
+        }
+
         /// <summary>打开 .VY 工程。</summary>
         public void OpenProject()
         {
+            if (_isClosing)
+            {
+                StatusMessage = "窗口正在关闭，已忽略打开工程请求";
+                AppendLog("已取消打开工程：窗口正在关闭");
+                return;
+            }
+
+            if (IsRunning)
+            {
+                StatusMessage = "流程正在运行中，无法打开工程，请先停止运行";
+                AppendLog("已取消打开工程：流程运行中");
+                return;
+            }
+
             if (!ConfirmAbandonCurrentChanges("打开工程"))
             {
                 return;
@@ -673,9 +1008,67 @@ namespace Veyora.Studio.Wpf.ViewModels
             LoadFromPicker(path, _gateway.Open, "打开工程");
         }
 
+        /// <summary>可取消异步打开 .VY / 旧工程（后台解包校验，取消/失败保持当前现场零污染）。</summary>
+        public async Task OpenProjectAsync()
+        {
+            if (IsProjectBusy || IsRunning || _isClosing)
+            {
+                return;
+            }
+
+            if (!await ConfirmAbandonCurrentChangesAsync("打开工程"))
+            {
+                return;
+            }
+
+            string path = _dialogs.ShowOpenProjectDialog(_lastDirectory, _gateway.NativeExtension);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                StatusMessage = "已取消打开工程";
+                AppendLog("已取消打开工程，保留当前现场");
+                return;
+            }
+
+            RememberDirectory(path);
+            await ExecuteProjectIoAsync("打开工程", "正在打开工程…", async ct =>
+            {
+                // 必须先取消并排空旧运行，再经网关切换会话（网关 SwapTo 会释放旧会话的 ResourceRoot）。
+                if (!await StopDebugRunBeforeProjectSwitchAsync("打开工程"))
+                {
+                    return;
+                }
+
+                ct.ThrowIfCancellationRequested();
+                StudioProjectSessionData loaded = _asyncGateway != null
+                    ? await _asyncGateway.OpenAsync(path, ct)
+                    : await Task.Run(() => { ct.ThrowIfCancellationRequested(); return _gateway.Open(path); }, ct);
+                if (_isDisposed)
+                {
+                    return;
+                }
+
+                ApplySession(loaded);
+                AnnounceLoadedSession(loaded, path, "打开工程");
+            });
+        }
+
         /// <summary>导入旧版 *.rvproj.json 工程（原件只读，不写回原文件）。</summary>
         public void ImportLegacyProject()
         {
+            if (_isClosing)
+            {
+                StatusMessage = "窗口正在关闭，已忽略导入旧工程请求";
+                AppendLog("已取消导入旧工程：窗口正在关闭");
+                return;
+            }
+
+            if (IsRunning)
+            {
+                StatusMessage = "流程正在运行中，无法导入旧工程，请先停止运行";
+                AppendLog("已取消导入旧工程：流程运行中");
+                return;
+            }
+
             if (!ConfirmAbandonCurrentChanges("导入旧工程"))
             {
                 return;
@@ -693,10 +1086,54 @@ namespace Veyora.Studio.Wpf.ViewModels
             LoadFromPicker(path, _gateway.ImportLegacyJson, "导入旧工程");
         }
 
+        /// <summary>可取消异步导入旧版 *.rvproj.json 工程（原件只读不改写，取消/失败保持现场零污染）。</summary>
+        public async Task ImportLegacyProjectAsync()
+        {
+            if (IsProjectBusy || IsRunning || _isClosing)
+            {
+                return;
+            }
+
+            if (!await ConfirmAbandonCurrentChangesAsync("导入旧工程"))
+            {
+                return;
+            }
+
+            string path = _dialogs.ShowImportLegacyDialog(_lastDirectory);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                StatusMessage = "已取消导入旧工程";
+                AppendLog("已取消导入旧工程，保留当前现场");
+                return;
+            }
+
+            RememberDirectory(path);
+            await ExecuteProjectIoAsync("导入旧工程", "正在导入旧工程…", async ct =>
+            {
+                // 必须先取消并排空旧运行，再经网关切换会话（网关 SwapTo 会释放旧会话的 ResourceRoot）。
+                if (!await StopDebugRunBeforeProjectSwitchAsync("导入旧工程"))
+                {
+                    return;
+                }
+
+                ct.ThrowIfCancellationRequested();
+                StudioProjectSessionData loaded = _asyncGateway != null
+                    ? await _asyncGateway.ImportLegacyJsonAsync(path, ct)
+                    : await Task.Run(() => { ct.ThrowIfCancellationRequested(); return _gateway.ImportLegacyJson(path); }, ct);
+                if (_isDisposed)
+                {
+                    return;
+                }
+
+                ApplySession(loaded);
+                AnnounceLoadedSession(loaded, path, "导入旧工程");
+            });
+        }
+
         /// <summary>保存当前工程（无原生 .VY 路径时转入另存为）。</summary>
         public void Save()
         {
-            if (!CanSave)
+            if (!CanSave || IsRunning || _isClosing)
             {
                 return;
             }
@@ -707,7 +1144,7 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <summary>另存当前工程为新的 .VY 单文件。</summary>
         public void SaveAs()
         {
-            if (!CanSave)
+            if (!CanSave || IsRunning || _isClosing)
             {
                 return;
             }
@@ -715,36 +1152,305 @@ namespace Veyora.Studio.Wpf.ViewModels
             SaveCore(forceSaveAs: true);
         }
 
-        /// <summary>窗口关闭前调用：有未保存改动时提示保存/不保存/取消，取消或保存失败返回 false。</summary>
+        /// <summary>可取消异步保存命令入口（无原生路径时进入另存为）。</summary>
+        public Task<SaveOutcome> SaveAsync()
+        {
+            return CanSave && !IsProjectBusy && !IsRunning && !_isClosing ? SaveCoreAsync(false) : Task.FromResult(SaveOutcome.Failed);
+        }
+
+        /// <summary>可取消异步另存为命令入口。</summary>
+        public Task<SaveOutcome> SaveAsAsync()
+        {
+            return CanSave && !IsProjectBusy && !IsRunning && !_isClosing ? SaveCoreAsync(true) : Task.FromResult(SaveOutcome.Failed);
+        }
+
+        private Task<SaveOutcome> SaveCommandAsync(bool forceSaveAs)
+        {
+            return CanSave && !IsProjectBusy && !IsRunning && !_isClosing ? SaveCoreAsync(forceSaveAs) : Task.FromResult(SaveOutcome.Failed);
+        }
+
+        /// <summary>窗口关闭前调用（同步兼容路径）：有未保存改动时提示保存/不保存/取消，取消或保存失败返回 false。</summary>
         public bool TryClose()
         {
-            if (_session == null || !_isDirty || _session.IsReadOnlyProtected)
+            if (_isClosing)
             {
-                return true;
-            }
-
-            StudioSaveChangesChoice choice = _dialogs.ConfirmSaveChanges(ProjectChipName);
-            if (choice == StudioSaveChangesChoice.Cancel)
-            {
-                StatusMessage = "已取消关闭，当前工程保持不变";
-                AppendLog("已取消关闭，窗口保持打开");
                 return false;
             }
 
-            if (choice == StudioSaveChangesChoice.DontSave)
+            // 同步路径在确认保存期间也可能抽送消息循环：先置位关闭冻结，避免期间插入新运行或新工程 I/O。
+            _isClosing = true;
+            OnPropertyChanged(nameof(IsClosing));
+            RefreshCommandStates();
+            try
             {
-                return true;
+                if (_debugSession != null && _debugSession.IsRunning)
+                {
+                    RequestCancelRunForContextChange();
+                    WaitDebugSessionDrainSync();
+                }
+
+                bool allow;
+                if (_session == null || !_isDirty || _session.IsReadOnlyProtected)
+                {
+                    allow = true;
+                }
+                else
+                {
+                    StudioSaveChangesChoice choice = _dialogs.ConfirmSaveChanges(ProjectChipName);
+                    if (choice == StudioSaveChangesChoice.Cancel)
+                    {
+                        StatusMessage = "已取消关闭，当前工程保持不变";
+                        AppendLog("已取消关闭，窗口保持打开");
+                        return false;
+                    }
+
+                    allow = choice == StudioSaveChangesChoice.DontSave
+                        || SaveCore(forceSaveAs: false) == SaveOutcome.Saved;
+                }
+
+                if (allow)
+                {
+                    ReleaseRunFramesForClose();
+                }
+
+                return allow;
+            }
+            finally
+            {
+                // 同步路径返回后窗口随即在同一调用栈内关闭（放行）或保持打开（取消），故此处统一复位关闭冻结，
+                // 避免直接调用本方法（测试/宿主）后视图模型被永久冻结。
+                ResetClosingState();
+            }
+        }
+
+        /// <summary>
+        /// 异步有界关窗协议（供主窗口 <c>Closing</c> 调用）：进入时置位关闭冻结以拦截外部新运行与新工程 I/O，
+        /// 随后先取消并排空在途运行/工程 I/O，再按未保存改动提示保存/不保存/取消（关闭流程内部的确认保存不受冻结影响）；
+        /// 允许关闭时释放全部帧快照与运行展示状态并记录复查快照，取消关闭、排空超时或异常时在 finally 复位冻结标记。
+        /// </summary>
+        public async Task<bool> TryCloseAsync()
+        {
+            if (_isClosing)
+            {
+                return false;
             }
 
-            return SaveCore(forceSaveAs: false) == SaveOutcome.Saved;
+            _isClosing = true;
+            _closeApprovalSnapshot = null;
+            OnPropertyChanged(nameof(IsClosing));
+            RefreshCommandStates();
+            bool closingApproved = false;
+            try
+            {
+                // 超时未排空时暂不放行关闭：保留窗口与当前现场，避免在途运行/工程 I/O 被强行关闭破坏。
+                if (!await DrainPendingWorkForCloseAsync())
+                {
+                    return false;
+                }
+
+                bool allow;
+                if (_session == null || !_isDirty || _session.IsReadOnlyProtected)
+                {
+                    allow = true;
+                }
+                else
+                {
+                    StudioSaveChangesChoice choice = _dialogs.ConfirmSaveChanges(ProjectChipName);
+                    if (choice == StudioSaveChangesChoice.Cancel)
+                    {
+                        StatusMessage = "已取消关闭，当前工程保持不变";
+                        AppendLog("已取消关闭，窗口保持打开");
+                        return false;
+                    }
+
+                    if (choice == StudioSaveChangesChoice.DontSave)
+                    {
+                        allow = true;
+                    }
+                    else
+                    {
+                        allow = await SaveCoreAsync(forceSaveAs: false) == SaveOutcome.Saved;
+                    }
+                }
+
+                if (allow)
+                {
+                    ReleaseRunFramesForClose();
+                    // 记录放行瞬间的状态快照：主窗口在延后的二次关闭回调中据此复查是否出现新的在途任务或工程变更。
+                    _closeApprovalSnapshot = new StudioCloseApprovalSnapshot(HasPendingWork, _session, _isDirty, ComputeDocumentFingerprint());
+                    closingApproved = true;
+                }
+
+                return allow;
+            }
+            finally
+            {
+                if (!closingApproved)
+                {
+                    // 取消关闭、排空超时、保存未完成或异常：复位关闭冻结并允许重新发起关闭。
+                    ResetClosingState();
+                }
+            }
         }
 
-        private enum SaveOutcome
+        /// <summary>
+        /// 主窗口在延后的二次关闭回调中复查：在途工作、工程会话引用、未保存状态与文档内容
+        /// 均与关闭放行时保持一致返回 true；任一发生变化返回 false，调用方必须撤销放行并重走安全排空。
+        /// </summary>
+        public bool IsCloseApprovalStillValid()
         {
-            Saved,
-            Cancelled,
-            Failed
+            StudioCloseApprovalSnapshot snapshot = _closeApprovalSnapshot;
+            if (!_isClosing || snapshot == null)
+            {
+                return false;
+            }
+
+            if (HasPendingWork != snapshot.HasPendingWork
+                || !ReferenceEquals(_session, snapshot.Session)
+                || _isDirty != snapshot.IsDirty)
+            {
+                return false;
+            }
+
+            return string.Equals(ComputeDocumentFingerprint(), snapshot.DocumentFingerprint, StringComparison.Ordinal);
         }
+
+        /// <summary>
+        /// 撤销关闭放行并复位关闭冻结标记与放行快照：由主窗口在二次关闭复查发现状态变化、窗口已不可见、
+        /// 调度失败或二次关闭失败时调用；调用后视图模型恢复接单并可重新发起安全排空。
+        /// </summary>
+        public void ResetClosingState()
+        {
+            _closeApprovalSnapshot = null;
+            if (!_isClosing)
+            {
+                return;
+            }
+
+            _isClosing = false;
+            OnPropertyChanged(nameof(IsClosing));
+            RefreshCommandStates();
+        }
+
+        private string ComputeDocumentFingerprint()
+        {
+            StudioProjectSessionData session = _session;
+            if (session == null || session.Document == null)
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                return ProjectJson.Write(session.Document);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("计算关闭复查文档指纹失败：{0}", ex.Message);
+                return string.Empty;
+            }
+        }
+
+        /// <summary>释放视图模型持有的调试会话、帧快照与工程 I/O 令牌；重复调用幂等安全（不释放注入的工程网关）。</summary>
+        public void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            try
+            {
+                CancellationTokenSource cts = _projectIoCts;
+                if (cts != null)
+                {
+                    cts.Cancel();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("释放工程 I/O 取消令牌失败：{0}", ex.Message);
+            }
+
+            try
+            {
+                if (_debugSession != null)
+                {
+                    _debugSession.RequestCancelCurrent();
+                    _debugSession.StopAndDrainAsync(3000).GetAwaiter().GetResult();
+                }
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("释放调试会话失败：{0}", ex.Message);
+            }
+
+            try
+            {
+                _imageSelection.Dispose();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("释放图像选源控制器失败：{0}", ex.Message);
+            }
+
+            try
+            {
+                if (_debugSession != null)
+                {
+                    _debugSession.Dispose();
+                }
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("释放调试运行引擎失败：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>保存命令结果（供异步保存与关窗前保存复用）。</summary>
+        public enum SaveOutcome
+        {
+            /// <summary>已成功保存。</summary>
+            Saved,
+
+            /// <summary>用户取消另存为或保存被取消。</summary>
+            Cancelled,
+
+            /// <summary>保存失败。</summary>
+            Failed,
+
+            /// <summary>当前路径不可覆盖，需转另存为。</summary>
+            RequiresSaveAs
+        }
+
+        /// <summary>
+        /// 关闭放行时记录的状态快照：供主窗口在延后的二次关闭回调中复查是否出现新的在途任务或工程变更，
+        /// 防止排空获准与窗口真正关闭之间插入的新工作被一并带走。
+        /// </summary>
+        public sealed class StudioCloseApprovalSnapshot
+        {
+            internal StudioCloseApprovalSnapshot(bool hasPendingWork, StudioProjectSessionData session, bool isDirty, string documentFingerprint)
+            {
+                HasPendingWork = hasPendingWork;
+                Session = session;
+                IsDirty = isDirty;
+                DocumentFingerprint = documentFingerprint ?? string.Empty;
+            }
+
+            /// <summary>放行时是否仍存在在途运行或工程 I/O（供二次关闭复查比较是否出现新在途工作）。</summary>
+            public bool HasPendingWork { get; }
+
+            /// <summary>放行时绑定的工程会话引用（未打开工程为 null）。</summary>
+            public StudioProjectSessionData Session { get; }
+
+            /// <summary>放行时的未保存状态。</summary>
+            public bool IsDirty { get; }
+
+            /// <summary>放行时的工程文档文本指纹（用于探测“原本已脏”状态下继续编辑产生的静默变更）。</summary>
+            public string DocumentFingerprint { get; }
+        }
+
 
         private SaveOutcome SaveCore(bool forceSaveAs)
         {
@@ -812,27 +1518,180 @@ namespace Veyora.Studio.Wpf.ViewModels
             return SaveCore(forceSaveAs: false) == SaveOutcome.Saved;
         }
 
+        private async Task<bool> ConfirmAbandonCurrentChangesAsync(string actionName)
+        {
+            if (_session == null || !_isDirty || _session.IsReadOnlyProtected)
+            {
+                return true;
+            }
+
+            StudioSaveChangesChoice choice = _dialogs.ConfirmSaveChanges(ProjectChipName);
+            if (choice == StudioSaveChangesChoice.Cancel)
+            {
+                StatusMessage = "已取消" + actionName + "，当前工程保持不变";
+                AppendLog("已取消" + actionName + "，保留当前现场");
+                return false;
+            }
+
+            if (choice == StudioSaveChangesChoice.DontSave)
+            {
+                return true;
+            }
+
+            return await SaveCoreAsync(forceSaveAs: false) == SaveOutcome.Saved;
+        }
+
+        private async Task<SaveOutcome> SaveCoreAsync(bool forceSaveAs)
+        {
+            if (_session == null || _session.IsReadOnlyProtected || IsProjectBusy)
+            {
+                return SaveOutcome.Failed;
+            }
+
+            StudioProjectSessionData sessionForSave = _session;
+            string targetPath = forceSaveAs ? null : sessionForSave.NativePath;
+            if (string.IsNullOrWhiteSpace(targetPath))
+            {
+                targetPath = _dialogs.ShowSaveAsDialog(SuggestedFileName(), _lastDirectory, _gateway.NativeExtension);
+                if (string.IsNullOrWhiteSpace(targetPath))
+                {
+                    StatusMessage = "已取消另存为";
+                    AppendLog("已取消另存为，当前工程保持不变");
+                    return SaveOutcome.Cancelled;
+                }
+
+                RememberDirectory(targetPath);
+            }
+
+            SaveOutcome outcome = SaveOutcome.Failed;
+            await ExecuteProjectIoAsync("保存工程", "正在保存工程…", async ct =>
+            {
+                try
+                {
+                    StudioProjectSessionData saved = _asyncGateway != null
+                        ? await _asyncGateway.SaveAsync(sessionForSave, targetPath, ct)
+                        : await Task.Run(() => { ct.ThrowIfCancellationRequested(); return _gateway.Save(sessionForSave, targetPath); }, ct);
+                    if (_isDisposed || !ReferenceEquals(_session, sessionForSave))
+                    {
+                        return;
+                    }
+
+                    _session = saved;
+                    RefreshDirtyState();
+                    RaiseSessionStateProperties();
+                    StatusMessage = "已保存：" + saved.NativePath;
+                    AppendLog("已保存工程：" + Path.GetFileName(saved.NativePath ?? targetPath));
+                    outcome = SaveOutcome.Saved;
+                }
+                catch (StudioProjectSaveRequiresSaveAsException ex)
+                {
+                    AppendLog("当前路径不可覆盖，转另存为：" + ex.Message);
+                    outcome = SaveOutcome.RequiresSaveAs;
+                }
+            });
+
+            if (outcome == SaveOutcome.RequiresSaveAs)
+            {
+                return await SaveCoreAsync(forceSaveAs: true);
+            }
+
+            if (outcome == SaveOutcome.Failed && _lastProjectIoCanceled)
+            {
+                return SaveOutcome.Cancelled;
+            }
+
+            return outcome;
+        }
+
+        /// <summary>
+        /// 统一工程 I/O 异步执行包装：置位忙碌态防重入并暴露取消令牌；取消静默回退，可恢复失败显式报告；
+        /// 无论成功/取消/失败均在 finally 恢复空闲并刷新命令可用态。
+        /// </summary>
+        private async Task ExecuteProjectIoAsync(string context, string busyMessage, Func<CancellationToken, Task> operation)
+        {
+            if (IsProjectBusy || _isDisposed)
+            {
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            _projectIoCts = cts;
+            _lastProjectIoCanceled = false;
+            BusyMessage = busyMessage;
+            IsProjectBusy = true;
+            RaiseBusyStateProperties();
+            try
+            {
+                Task task = operation(cts.Token);
+                _activeProjectIoTask = task;
+                await task;
+            }
+            catch (OperationCanceledException)
+            {
+                _lastProjectIoCanceled = true;
+                StatusMessage = "已取消" + context + "，当前工程保持不变";
+                AppendLog("已取消" + context + "，保留当前现场");
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure(context + "失败", ex);
+            }
+            finally
+            {
+                if (ReferenceEquals(_projectIoCts, cts))
+                {
+                    _projectIoCts = null;
+                }
+
+                _activeProjectIoTask = null;
+                cts.Dispose();
+                BusyMessage = string.Empty;
+                IsProjectBusy = false;
+                RaiseBusyStateProperties();
+            }
+        }
+
+        private void RaiseBusyStateProperties()
+        {
+            OnPropertyChanged(nameof(IsProjectBusy));
+            OnPropertyChanged(nameof(BusyMessage));
+            RefreshCommandStates();
+        }
+
+        private void CancelProjectIo()
+        {
+            CancellationTokenSource cts = _projectIoCts;
+            if (cts == null || !IsProjectBusy)
+            {
+                return;
+            }
+
+            // 先更新状态与日志再触发取消：取消回调可能同步内联完成并写入“已取消…”终态文案，不能被这里覆盖。
+            StatusMessage = "正在取消工程操作…";
+            AppendLog("用户请求取消在途工程操作");
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("取消工程操作时取消令牌已释放，忽略本次取消请求：{0}", ex.Message);
+            }
+        }
+
         private void LoadFromPicker(string path, Func<string, StudioProjectSessionData> loader, string actionName)
         {
+            // 同步切工程同样必须在调用网关加载器（会释放旧会话 ResourceRoot）之前先排空旧运行。
+            if (!StopDebugRunBeforeProjectSwitch(actionName))
+            {
+                return;
+            }
+
             try
             {
                 StudioProjectSessionData loaded = loader(path);
                 ApplySession(loaded);
-                if (loaded.IsReadOnlyProtected)
-                {
-                    StatusMessage = actionName + "完成（只读保护）：" + Path.GetFileName(path);
-                    AppendLog(actionName + "：" + Path.GetFileName(path) + "（含未安装扩展的数据，仅只读查看）");
-                }
-                else if (loaded.Origin == StudioProjectOrigin.LegacyJsonImport)
-                {
-                    StatusMessage = "已导入旧工程：" + Path.GetFileName(path) + "（原件只读未改动）";
-                    AppendLog("已导入旧工程 " + Path.GetFileName(path) + " → 内存升级 v3，原件只读未改动");
-                }
-                else
-                {
-                    StatusMessage = "已打开工程：" + Path.GetFileName(path);
-                    AppendLog("已打开工程：" + Path.GetFileName(path));
-                }
+                AnnounceLoadedSession(loaded, path, actionName);
             }
             catch (Exception ex) when (IsRecoverable(ex))
             {
@@ -840,8 +1699,30 @@ namespace Veyora.Studio.Wpf.ViewModels
             }
         }
 
+        private void AnnounceLoadedSession(StudioProjectSessionData loaded, string path, string actionName)
+        {
+            if (loaded.IsReadOnlyProtected)
+            {
+                StatusMessage = actionName + "完成（只读保护）：" + Path.GetFileName(path);
+                AppendLog(actionName + "：" + Path.GetFileName(path) + "（含未安装扩展的数据，仅只读查看）");
+            }
+            else if (loaded.Origin == StudioProjectOrigin.LegacyJsonImport)
+            {
+                StatusMessage = "已导入旧工程：" + Path.GetFileName(path) + "（原件只读未改动）";
+                AppendLog("已导入旧工程 " + Path.GetFileName(path) + " → 内存升级 v3，原件只读未改动");
+            }
+            else
+            {
+                StatusMessage = "已打开工程：" + Path.GetFileName(path);
+                AppendLog("已打开工程：" + Path.GetFileName(path));
+            }
+        }
+
         private void ApplySession(StudioProjectSessionData data)
         {
+            ResetRuntimeForContextChange();
+            _runHistoryStore.ResetForProject(ResolveProjectHistoryKey(data));
+            RebuildRunHistory();
             _session = data;
             _selectedNode = null;
             _selectedFlow = null;
@@ -944,12 +1825,17 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         #region 流程与节点操作
 
-        /// <summary>切换流程页签。</summary>
+        /// <summary>切换流程页签（切换流程时有界停止并排空在途运行并释放全部帧快照与运行展示状态）。</summary>
         public void SelectFlowTab(StudioFlowTabViewModel tab)
         {
             if (tab == null || !Flows.Contains(tab))
             {
                 return;
+            }
+
+            if (!ReferenceEquals(tab, _selectedFlow))
+            {
+                ResetRuntimeForContextChange();
             }
 
             SelectFlowInternal(tab);
@@ -958,7 +1844,7 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <summary>新增一个空流程并切换到新页签。</summary>
         public void AddFlow()
         {
-            if (!CanEdit || _session == null || _session.Document.Flows == null)
+            if (!CanEdit || IsProjectBusy || IsRunning || _session == null || _session.Document.Flows == null)
             {
                 return;
             }
@@ -974,6 +1860,7 @@ namespace Veyora.Studio.Wpf.ViewModels
             Flows.Add(tab);
             OnPropertyChanged(nameof(Flows));
             OnPropertyChanged(nameof(HasFlows));
+            ResetRuntimeForContextChange();
             RefreshDirtyState();
             RefreshCommandStates();
             SelectFlowInternal(tab);
@@ -1013,6 +1900,7 @@ namespace Veyora.Studio.Wpf.ViewModels
             OnPropertyChanged(nameof(Nodes));
             OnPropertyChanged(nameof(FlowMetaText));
             OnPropertyChanged(nameof(ShowEmptyFlowHint));
+            RefreshCommandStates();
         }
 
         /// <summary>选择节点（null 表示取消选择）。</summary>
@@ -1057,14 +1945,53 @@ namespace Veyora.Studio.Wpf.ViewModels
             SelectedNodeOutputRows.Clear();
             if (node != null)
             {
-                foreach (PortDescriptor port in node.Outputs)
+                string nodeKey = ResolveNodeRuntimeKey(node);
+                StudioNodeRunSnapshot snapshot = null;
+                if (_lastNodeSnapshots != null && !string.IsNullOrEmpty(nodeKey))
                 {
-                    SelectedNodeOutputRows.Add(new PortRowViewModel(port, "—"));
+                    _lastNodeSnapshots.TryGetValue(nodeKey, out snapshot);
+                }
+
+                bool wasExecuted = ResolveNodeWasExecuted(node, snapshot);
+                StudioRunMediaSnapshot media = _imageSelection.IsDisposed ? null : _imageSelection.CurrentSnapshot;
+                IReadOnlyList<PortRowViewModel> rows = _portProjector.Project(node.Outputs, nodeKey, wasExecuted, media);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    SelectedNodeOutputRows.Add(rows[i]);
                 }
             }
 
             OnPropertyChanged(nameof(HasSelectedNodeOutputRows));
             OnPropertyChanged(nameof(SelectedNodeOutputsEmptyText));
+        }
+
+        /// <summary>只有当前为正常产出态（OK/业务 NG）且本轮确实执行的节点才回填真实输出值；禁用/未运行/跳过/算法失败/已取消一律空态“—”。</summary>
+        private static bool ResolveNodeWasExecuted(FlowNodeViewModel node, StudioNodeRunSnapshot snapshot)
+        {
+            if (node == null || snapshot == null || !snapshot.WasExecuted)
+            {
+                return false;
+            }
+
+            StudioNodeRunState state = node.RunState;
+            return state == StudioNodeRunState.Ok
+                || state == StudioNodeRunState.BusinessNg;
+        }
+
+        private static string ResolveNodeRuntimeKey(FlowNodeViewModel node)
+        {
+            if (node == null || node.Node == null)
+            {
+                return string.Empty;
+            }
+
+            string key = FlowNodeIdentity.GetRuntimeKey(node.Node);
+            if (!string.IsNullOrEmpty(key))
+            {
+                return key;
+            }
+
+            return node.NodeId.Length > 0 ? node.NodeId : node.Name;
         }
 
         private void RaiseSelectionProperties()
@@ -1386,9 +2313,19 @@ namespace Veyora.Studio.Wpf.ViewModels
                     ParameterPopupRows.Add(new ParameterRowViewModel(property.Name, FormatParameterValue(property.Value)));
                 }
 
-                foreach (PortDescriptor port in node.Outputs)
+                string nodeKey = ResolveNodeRuntimeKey(node);
+                StudioNodeRunSnapshot snapshot = null;
+                if (_lastNodeSnapshots != null && !string.IsNullOrEmpty(nodeKey))
                 {
-                    ParameterPopupPortRows.Add(new PortRowViewModel(port, "—"));
+                    _lastNodeSnapshots.TryGetValue(nodeKey, out snapshot);
+                }
+
+                bool wasExecuted = ResolveNodeWasExecuted(node, snapshot);
+                StudioRunMediaSnapshot media = _imageSelection.IsDisposed ? null : _imageSelection.CurrentSnapshot;
+                IReadOnlyList<PortRowViewModel> portRows = _portProjector.Project(node.Outputs, nodeKey, wasExecuted, media);
+                for (int i = 0; i < portRows.Count; i++)
+                {
+                    ParameterPopupPortRows.Add(portRows[i]);
                 }
             }
 
@@ -2297,6 +3234,877 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         #endregion
 
+        #region 流程页签管理（重命名 / 删除）
+
+        private bool CanManageFlow(StudioFlowTabViewModel tab)
+        {
+            StudioFlowTabViewModel target = tab ?? _selectedFlow;
+            return CanEdit && !IsProjectBusy && !IsRunning && target != null && Flows.Contains(target);
+        }
+
+        private bool CanRenameFlow(StudioFlowTabViewModel tab)
+        {
+            return CanManageFlow(tab);
+        }
+
+        private bool CanDeleteFlow(StudioFlowTabViewModel tab)
+        {
+            return CanManageFlow(tab) && Flows.Count > 1;
+        }
+
+        /// <summary>
+        /// 交互式重命名指定流程页签（为 null 时作用于当前选中流程）：询问新名称 → 流程管理服务校验并迁移 studio.layout 流程键；
+        /// 取消/拒绝/失败均保持文档与界面零变化。
+        /// </summary>
+        public void RenameFlow(StudioFlowTabViewModel tab)
+        {
+            StudioFlowTabViewModel target = tab ?? _selectedFlow;
+            if (!CanManageFlow(target))
+            {
+                StatusMessage = IsRunning || IsProjectBusy
+                    ? "当前正在运行或执行工程操作，暂不能重命名流程"
+                    : "当前工程不可编辑或流程已失效，未重命名流程";
+                return;
+            }
+
+            string newName;
+            try
+            {
+                newName = _dialogs.PromptFlowRename(target.Name);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("重命名流程输入失败", ex);
+                return;
+            }
+
+            if (newName == null)
+            {
+                StatusMessage = "已取消重命名流程";
+                AppendLog("已取消重命名流程：" + target.Name);
+                return;
+            }
+
+            StudioFlowEditResult result = _flowManagement.RenameFlow(_session, target.Flow, newName);
+            if (!result.IsSuccess)
+            {
+                ReportFlowEditFailure("重命名流程", result);
+                return;
+            }
+
+            if (result.IsNoOp)
+            {
+                StatusMessage = result.Message;
+                AppendLog("重命名流程未产生变化：" + result.OldFlowName);
+                return;
+            }
+
+            target.NotifyFlowRenamed();
+            OnPropertyChanged(nameof(Flows));
+            OnPropertyChanged(nameof(SelectedFlowName));
+            OnPropertyChanged(nameof(BreadcrumbFlowName));
+            RefreshDirtyState();
+            RefreshCommandStates();
+            StatusMessage = result.Message;
+            AppendLog("已重命名流程：" + result.OldFlowName + " → " + result.NewFlowName + "（已同步迁移 studio.layout 流程键）");
+        }
+
+        /// <summary>
+        /// 交互式删除指定流程页签（为 null 时作用于当前选中流程）：唯一流程保护（至少保留一个流程）→ 删除前确认框
+        /// （展示流程名与节点数，取消零修改）→ 流程管理服务移除流程并清理 studio.layout 流程键；失败完整回滚。
+        /// </summary>
+        public void DeleteFlow(StudioFlowTabViewModel tab)
+        {
+            StudioFlowTabViewModel target = tab ?? _selectedFlow;
+            if (!CanEdit || IsProjectBusy || IsRunning || _session == null || target == null || !Flows.Contains(target))
+            {
+                StatusMessage = IsRunning || IsProjectBusy
+                    ? "当前正在运行或执行工程操作，暂不能删除流程"
+                    : "当前工程不可编辑或流程已失效，未删除流程";
+                return;
+            }
+
+            if (Flows.Count <= 1)
+            {
+                // 走流程管理服务取得统一稳定错误码与文案（服务保证零修改）。
+                ReportFlowEditFailure("删除流程", _flowManagement.DeleteFlow(_session, target.Flow));
+                return;
+            }
+
+            bool confirmed;
+            try
+            {
+                confirmed = _dialogs.ConfirmFlowDelete(target.Name, CountTopLevelNodes(target.Flow));
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("删除流程确认失败", ex);
+                return;
+            }
+
+            if (!confirmed)
+            {
+                StatusMessage = "已取消删除流程：" + target.Name;
+                AppendLog("已取消删除流程：" + target.Name + "（用户未确认，流程保持不变）");
+                return;
+            }
+
+            StudioFlowEditResult result = _flowManagement.DeleteFlow(_session, target.Flow);
+            if (!result.IsSuccess)
+            {
+                ReportFlowEditFailure("删除流程", result);
+                return;
+            }
+
+            bool wasSelected = ReferenceEquals(_selectedFlow, target);
+            if (wasSelected)
+            {
+                ResetRuntimeForContextChange();
+            }
+
+            Flows.Remove(target);
+            for (int i = 0; i < Flows.Count; i++)
+            {
+                Flows[i].SetIndex(i);
+            }
+
+            OnPropertyChanged(nameof(Flows));
+            OnPropertyChanged(nameof(HasFlows));
+            OnPropertyChanged(nameof(FlowMetaText));
+            OnPropertyChanged(nameof(ShowEmptyFlowHint));
+            if (wasSelected && Flows.Count > 0)
+            {
+                int suggested = Math.Max(0, Math.Min(result.SuggestedSelectedIndex, Flows.Count - 1));
+                SelectFlowInternal(Flows[suggested]);
+            }
+            else
+            {
+                OnPropertyChanged(nameof(SelectedFlow));
+                OnPropertyChanged(nameof(SelectedFlowName));
+            }
+
+            RefreshDirtyState();
+            RefreshCommandStates();
+            StatusMessage = result.Message;
+            AppendLog("已删除流程：" + result.OldFlowName + "（清理 studio.layout 流程键）");
+        }
+
+        private static int CountTopLevelNodes(ProjectFlow<JObject> flow)
+        {
+            return flow != null && flow.Nodes != null ? flow.Nodes.Count : 0;
+        }
+
+        private void ReportFlowEditFailure(string actionName, StudioFlowEditResult result)
+        {
+            string message = result != null && !string.IsNullOrWhiteSpace(result.Message) ? result.Message : actionName + "被拒绝。";
+            string code = result != null ? result.ErrorCode : string.Empty;
+            StatusMessage = actionName + "失败：" + message;
+            AppendLog(actionName + "被拒绝 [" + code + "]：" + message);
+            _dialogs.ShowError(actionName + "失败", message + (string.IsNullOrEmpty(code) ? string.Empty : "\n错误码：" + code));
+        }
+
+        #endregion
+
+        #region 离线调试运行与首错定位
+
+        /// <summary>发起当前流程异步运行（命令入口，不阻塞调用线程；结果在迟到/过期时自动释放丢弃）。</summary>
+        public void RunFlow()
+        {
+            _ = RunFlowAsync();
+        }
+
+        /// <summary>
+        /// 异步运行当前流程并返回不可变历史摘要（被拒绝或结果过期时返回 null）。
+        /// 迟到/过期结果（会话或流程已切换、代际号不匹配、窗口已关闭）立即 <see cref="IDisposable.Dispose"/> 丢弃，绝不污染新现场。
+        /// </summary>
+        public async Task<StudioRunHistoryEntry> RunFlowAsync()
+        {
+            if (!CanRunFlow)
+            {
+                if (_session == null || _selectedFlow == null)
+                {
+                    StatusMessage = "当前未打开可运行工程，无法运行流程";
+                }
+                else if (_session.IsReadOnlyProtected)
+                {
+                    StatusMessage = "当前工程处于只读保护，无法运行流程";
+                }
+                else if (IsProjectBusy)
+                {
+                    StatusMessage = "当前正在执行工程操作，请稍候再运行";
+                }
+                else if (_isClosing)
+                {
+                    StatusMessage = "窗口正在关闭，已忽略运行请求";
+                    AppendLog("已取消运行流程：窗口正在关闭");
+                }
+                else
+                {
+                    StatusMessage = "流程正在运行中，请等待或先停止";
+                }
+
+                return null;
+            }
+
+            StudioProjectSessionData expectedSession = _session;
+            StudioFlowTabViewModel expectedFlow = _selectedFlow;
+            long expectedGeneration = _debugSession.CurrentGenerationId + 1;
+            IsRunning = true;
+            RaiseRunningStateProperties();
+            StatusMessage = "正在运行流程：「" + expectedFlow.Name + "」…";
+            AppendLog("开始运行流程：" + expectedFlow.Name);
+            StudioRunHistoryEntry entry = null;
+            try
+            {
+                StudioDebugRunOptions options = BuildDebugRunOptions(expectedSession);
+                StudioDebugRunResult result = await _debugSession.RunOnceAsync(expectedFlow.Flow, options, CancellationToken.None);
+                if (result == null)
+                {
+                    return null;
+                }
+
+                // 非空结果的整个消费过程（过期判断、状态投影、媒体适配与异常路径）统一放入 using，
+                // 确保无论正常、过期还是适配器抛异常，原始结果与其持有的帧副本均确定性释放。
+                using (result)
+                {
+                    if (_isDisposed
+                        || !ReferenceEquals(_session, expectedSession)
+                        || !ReferenceEquals(_selectedFlow, expectedFlow)
+                        || result.GenerationId != expectedGeneration)
+                    {
+                        AppendLog("已丢弃过期运行结果（代际 " + result.GenerationId + "），不污染当前现场");
+                        return null;
+                    }
+
+                    entry = result.HistoryEntry;
+                    ApplyRunResult(result, expectedFlow);
+                }
+            }
+            catch (InvalidOperationException ex) when (string.Equals(ex.Message, StudioDebugErrorCodes.AlreadyRunning, StringComparison.Ordinal))
+            {
+                StatusMessage = "已有流程在运行，请等待完成或先停止";
+                AppendLog("运行请求被拒绝 [" + StudioDebugErrorCodes.AlreadyRunning + "]：当前会话已有流程在执行");
+            }
+            catch (ObjectDisposedException ex)
+            {
+                StatusMessage = "调试运行会话已关闭，无法运行流程";
+                AppendLog("运行请求被拒绝：调试会话已释放（" + ex.ObjectName + "）");
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                ReportFailure("运行流程失败", ex);
+            }
+            finally
+            {
+                IsRunning = false;
+                RaiseRunningStateProperties();
+            }
+
+            return entry;
+        }
+
+        /// <summary>请求停止当前在途运行（节点将在取消返回后标记为已取消，下游保持已跳过）。</summary>
+        public void StopFlow()
+        {
+            if (!IsRunning && (_debugSession == null || !_debugSession.IsRunning))
+            {
+                return;
+            }
+
+            try
+            {
+                _debugSession.RequestCancelCurrent();
+                StatusMessage = "正在停止当前流程运行…";
+                AppendLog("已请求停止当前流程运行");
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                AppendLog("请求停止流程运行失败：" + ex.Message);
+            }
+
+            RefreshCommandStates();
+        }
+
+        /// <summary>跳转并选中当前首错对应的顶层画布节点。</summary>
+        public void JumpToFirstIssue()
+        {
+            JumpToIssue(_firstIssue);
+        }
+
+        /// <summary>跳转历史记录中的首错节点（如历史属于其他流程，先切换到该流程再选中对应顶层节点）。</summary>
+        public void JumpToHistoryIssue(StudioRunHistoryEntry entry)
+        {
+            if (entry == null || entry.FirstIssue == null)
+            {
+                return;
+            }
+
+            StudioFirstIssueInfo issue = entry.FirstIssue;
+            if (FindTopLevelNodeByKey(_selectedFlow, issue.TopLevelNodeId) == null && !string.IsNullOrEmpty(entry.FlowName))
+            {
+                StudioFlowTabViewModel targetTab = null;
+                for (int i = 0; i < Flows.Count; i++)
+                {
+                    if (Flows[i] != null && string.Equals(Flows[i].Name, entry.FlowName, StringComparison.Ordinal))
+                    {
+                        targetTab = Flows[i];
+                        break;
+                    }
+                }
+
+                if (targetTab != null && !ReferenceEquals(targetTab, _selectedFlow))
+                {
+                    SelectFlowTab(targetTab);
+                }
+            }
+
+            JumpToIssue(issue);
+        }
+
+        private StudioDebugRunOptions BuildDebugRunOptions(StudioProjectSessionData session)
+        {
+            if (_debugRunOptionsFactory != null)
+            {
+                return _debugRunOptionsFactory(session) ?? StudioDebugRunOptions.Default;
+            }
+
+            string baseDirectory = session != null ? session.ResourceRoot : null;
+            return new StudioDebugRunOptions(baseDirectory, NodeFailurePolicy.StopOnFailure);
+        }
+
+        private void ApplyRunResult(StudioDebugRunResult result, StudioFlowTabViewModel flowTab)
+        {
+            StudioRunHistoryEntry entry = result.HistoryEntry;
+            // 原始结果的生命周期由调用方 RunFlowAsync 的 using(result) 统一管理，此处只负责把原始帧转换为独立媒体快照。
+            StudioRunMediaSnapshot media = StudioRunMediaAdapter.Convert(result.RawOutputs);
+            try
+            {
+                if (_imageSelection.IsDisposed)
+                {
+                    media.Dispose();
+                    return;
+                }
+
+                _imageSelection.ApplySnapshot(media);
+            }
+            catch
+            {
+                media.Dispose();
+                throw;
+            }
+
+            SyncImageSourcesFromController();
+            _runHistoryStore.Add(entry);
+            RebuildRunHistory();
+
+            _lastNodeSnapshots = result.NodeSnapshots;
+            _firstIssue = result.FirstIssue;
+            _lastRunOverallState = result.OverallState;
+            _hasRunResult = true;
+            _runElapsedText = FormatElapsedMs(result.TotalElapsedMs);
+            _lastRunBusGuardCount = result.RemainingBusGuardCount;
+            _firstIssueBannerText = BuildFirstIssueBannerText(result.FirstIssue, result.OverallState);
+
+            ApplyNodeSnapshots(flowTab, result.NodeSnapshots, result.FirstIssue);
+
+            OnPropertyChanged(nameof(HasRunResult));
+            OnPropertyChanged(nameof(HasFirstIssue));
+            OnPropertyChanged(nameof(FirstIssue));
+            OnPropertyChanged(nameof(LastRunOverallState));
+            OnPropertyChanged(nameof(LastNodeSnapshots));
+            OnPropertyChanged(nameof(LastRunBusGuardCount));
+            OnPropertyChanged(nameof(RunElapsedText));
+            OnPropertyChanged(nameof(FirstIssueBannerText));
+            OnPropertyChanged(nameof(ResultSummaryBadgeText));
+            if (_selectedNode != null)
+            {
+                RebuildSelectedNodePanels(_selectedNode);
+            }
+
+            if (_isParameterPopupVisible && _parameterPopupNode != null)
+            {
+                RebuildParameterPopupContent(_parameterPopupNode);
+                RaiseParameterPopupProperties();
+            }
+
+            RefreshCommandStates();
+            StatusMessage = BuildRunStatusMessage(result);
+            AppendLog("运行流程完成：「" + result.FlowName + "」 状态=" + StudioRunStateFormat.ToText(result.OverallState)
+                + "，耗时 " + _runElapsedText + "，执行 " + entry.ExecutedNodeCount.ToString(CultureInfo.InvariantCulture)
+                + "/" + entry.TotalNodeCount.ToString(CultureInfo.InvariantCulture) + " 节点；首错=" + entry.FirstIssueSummary
+                + "；关键输出=" + entry.KeyMetricsSummary
+                + (result.RemainingBusGuardCount > 0 ? "；警告：总线残留守卫 " + result.RemainingBusGuardCount.ToString(CultureInfo.InvariantCulture) : string.Empty));
+        }
+
+        private void ApplyNodeSnapshots(
+            StudioFlowTabViewModel flowTab,
+            IReadOnlyDictionary<string, StudioNodeRunSnapshot> snapshots,
+            StudioFirstIssueInfo firstIssue)
+        {
+            if (flowTab == null)
+            {
+                return;
+            }
+
+            string firstTopLevel = firstIssue != null ? (firstIssue.TopLevelNodeId ?? string.Empty) : string.Empty;
+            for (int i = 0; i < flowTab.Nodes.Count; i++)
+            {
+                FlowNodeViewModel node = flowTab.Nodes[i];
+                if (node == null)
+                {
+                    continue;
+                }
+
+                string key = ResolveNodeRuntimeKey(node);
+                StudioNodeRunSnapshot snapshot = null;
+                if (snapshots != null && !string.IsNullOrEmpty(key))
+                {
+                    snapshots.TryGetValue(key, out snapshot);
+                }
+
+                bool isFirstIssue = firstIssue != null
+                    && !string.IsNullOrEmpty(firstTopLevel)
+                    && string.Equals(key, firstTopLevel, StringComparison.Ordinal);
+                node.ApplyRunSnapshot(snapshot, isFirstIssue);
+            }
+        }
+
+        private static FlowNodeViewModel FindTopLevelNodeByKey(StudioFlowTabViewModel tab, string key)
+        {
+            if (tab == null || string.IsNullOrEmpty(key))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < tab.Nodes.Count; i++)
+            {
+                FlowNodeViewModel node = tab.Nodes[i];
+                if (node == null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(ResolveNodeRuntimeKey(node), key, StringComparison.Ordinal)
+                    || string.Equals(node.NodeId, key, StringComparison.Ordinal)
+                    || string.Equals(node.Name, key, StringComparison.Ordinal))
+                {
+                    return node;
+                }
+            }
+
+            return null;
+        }
+
+        private bool JumpToIssue(StudioFirstIssueInfo issue)
+        {
+            if (issue == null)
+            {
+                return false;
+            }
+
+            FlowNodeViewModel target = FindTopLevelNodeByKey(_selectedFlow, issue.TopLevelNodeId)
+                ?? FindTopLevelNodeByKey(_selectedFlow, issue.NodeId)
+                ?? FindTopLevelNodeByKey(_selectedFlow, issue.NodeName);
+            string pathText = string.IsNullOrWhiteSpace(issue.NodePathText) ? (issue.NodeName ?? string.Empty) : issue.NodePathText;
+            if (target == null)
+            {
+                StatusMessage = "未在当前流程找到首错节点：" + pathText;
+                AppendLog("首错跳转失败：当前流程缺少顶层节点 " + issue.TopLevelNodeId + "（" + pathText + "）");
+                return false;
+            }
+
+            SelectNode(target);
+            StatusMessage = "已定位首错节点：" + pathText;
+            AppendLog("跳转首错节点：" + pathText
+                + (string.IsNullOrEmpty(issue.ErrorCode) ? string.Empty : " [" + issue.ErrorCode + "]"));
+            return true;
+        }
+
+        private static string BuildFirstIssueBannerText(StudioFirstIssueInfo firstIssue, StudioNodeRunState overallState)
+        {
+            if (firstIssue == null)
+            {
+                if (overallState == StudioNodeRunState.Ok)
+                {
+                    return "全部通过";
+                }
+
+                if (overallState == StudioNodeRunState.Canceled)
+                {
+                    return "运行已取消";
+                }
+
+                return "运行完成 · " + StudioRunStateFormat.ToText(overallState);
+            }
+
+            string path = string.IsNullOrWhiteSpace(firstIssue.NodePathText) ? (firstIssue.NodeName ?? string.Empty) : firstIssue.NodePathText;
+            var builder = new StringBuilder();
+            builder.Append(StudioRunStateFormat.ToText(firstIssue.State)).Append("：").Append(path);
+            if (!string.IsNullOrEmpty(firstIssue.ErrorCode))
+            {
+                builder.Append(" [").Append(firstIssue.ErrorCode).Append("]");
+            }
+
+            if (!string.IsNullOrWhiteSpace(firstIssue.Message))
+            {
+                builder.Append(" ").Append(firstIssue.Message);
+            }
+
+            return builder.ToString();
+        }
+
+        private static string BuildRunStatusMessage(StudioDebugRunResult result)
+        {
+            string elapsed = FormatElapsedMs(result.TotalElapsedMs);
+            if (result.FirstIssue == null)
+            {
+                return result.OverallState == StudioNodeRunState.Ok
+                    ? "运行完成：全部通过（耗时 " + elapsed + "）"
+                    : "运行已结束：" + StudioRunStateFormat.ToText(result.OverallState) + "（耗时 " + elapsed + "）";
+            }
+
+            string path = string.IsNullOrWhiteSpace(result.FirstIssue.NodePathText) ? result.FirstIssue.NodeName : result.FirstIssue.NodePathText;
+            return "运行完成：" + StudioRunStateFormat.ToText(result.FirstIssue.State) + " · " + path
+                + (string.IsNullOrEmpty(result.FirstIssue.ErrorCode) ? string.Empty : " [" + result.FirstIssue.ErrorCode + "]")
+                + "（耗时 " + elapsed + "）";
+        }
+
+        private static string FormatElapsedMs(double elapsedMs)
+        {
+            if (double.IsNaN(elapsedMs) || double.IsInfinity(elapsedMs) || elapsedMs < 0.0)
+            {
+                return "—";
+            }
+
+            return Math.Round(elapsedMs, 2, MidpointRounding.AwayFromZero).ToString("0.##", CultureInfo.InvariantCulture) + " ms";
+        }
+
+        private void RaiseRunningStateProperties()
+        {
+            OnPropertyChanged(nameof(IsRunning));
+            OnPropertyChanged(nameof(HasPendingWork));
+            OnPropertyChanged(nameof(CanRunFlow));
+            RefreshCommandStates();
+        }
+
+        #endregion
+
+        #region 媒体快照、历史与上下文收敛
+
+        private void SyncImageSourcesFromController()
+        {
+            IReadOnlyList<StudioImageSourceItem> sources = _imageSelection.IsDisposed
+                ? (IReadOnlyList<StudioImageSourceItem>)Array.Empty<StudioImageSourceItem>()
+                : _imageSelection.ImageSources;
+            ImageSources.Clear();
+            for (int i = 0; i < sources.Count; i++)
+            {
+                ImageSources.Add(sources[i]);
+            }
+
+            OnPropertyChanged(nameof(HasImageSources));
+            _isSyncingImageSelection = true;
+            try
+            {
+                _selectedImageSource = _imageSelection.IsDisposed ? null : _imageSelection.SelectedItem;
+                OnPropertyChanged(nameof(SelectedImageSource));
+            }
+            finally
+            {
+                _isSyncingImageSelection = false;
+            }
+
+            RaiseSelectedImageProperties();
+            BumpDisplayFrameVersion();
+        }
+
+        private void RaiseSelectedImageProperties()
+        {
+            OnPropertyChanged(nameof(HasSelectedImageSource));
+            OnPropertyChanged(nameof(SelectedImageSourceSummary));
+            OnPropertyChanged(nameof(ImageStatusText));
+        }
+
+        private void BumpDisplayFrameVersion()
+        {
+            _displayFrameVersion++;
+            OnPropertyChanged(nameof(DisplayFrameVersion));
+        }
+
+        private void RebuildRunHistory()
+        {
+            RunHistory.Clear();
+            IReadOnlyList<StudioRunHistoryEntry> entries = _runHistoryStore.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                RunHistory.Add(entries[i]);
+            }
+
+            OnPropertyChanged(nameof(HasRunHistory));
+        }
+
+        private static string ResolveProjectHistoryKey(StudioProjectSessionData data)
+        {
+            if (data == null)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrEmpty(data.NativePath))
+            {
+                return data.NativePath;
+            }
+
+            if (!string.IsNullOrEmpty(data.SourcePath))
+            {
+                return data.SourcePath;
+            }
+
+            return "新建工程";
+        }
+
+        /// <summary>
+        /// 切工程前异步取消并排空旧运行；返回 false 表示超时或失败，调用方必须中止切换并保留旧会话与资源根。
+        /// </summary>
+        private async Task<bool> StopDebugRunBeforeProjectSwitchAsync(string actionName)
+        {
+            if (_debugSession == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                _debugSession.RequestCancelCurrent();
+                bool drained = await _debugSession.StopAndDrainAsync(3000);
+                if (!drained)
+                {
+                    StatusMessage = "在途流程运行未能在 3000 ms 内停止，已取消" + actionName + "，当前工程保持不变";
+                    AppendLog("已取消" + actionName + "：在途调试运行排空超时，保留当前会话与资源根");
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                StatusMessage = "停止在途流程运行失败，已取消" + actionName + "，当前工程保持不变";
+                AppendLog("已取消" + actionName + "：停止调试运行失败：" + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 切工程前同步兼容路径：取消并排空旧运行，超时或失败返回 false 以中止切换。
+        /// 内部排空有 3000 ms 上限且会话使用 ConfigureAwait(false)，不会死锁但最长阻塞约 3 秒。
+        /// </summary>
+        private bool StopDebugRunBeforeProjectSwitch(string actionName)
+        {
+            if (_debugSession == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                _debugSession.RequestCancelCurrent();
+                bool drained = _debugSession.StopAndDrainAsync(3000).GetAwaiter().GetResult();
+                if (!drained)
+                {
+                    StatusMessage = "在途流程运行未能在 3000 ms 内停止，已取消" + actionName + "，当前工程保持不变";
+                    AppendLog("已取消" + actionName + "：在途调试运行排空超时，保留当前会话与资源根");
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                StatusMessage = "停止在途流程运行失败，已取消" + actionName + "，当前工程保持不变";
+                AppendLog("已取消" + actionName + "：停止调试运行失败：" + ex.Message);
+                return false;
+            }
+        }
+
+        private void RequestCancelRunForContextChange()
+        {
+            if (_debugSession == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _debugSession.RequestCancelCurrent();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("请求取消调试运行失败：{0}", ex.Message);
+            }
+        }
+
+        private void WaitDebugSessionDrainSync()
+        {
+            if (_debugSession == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _debugSession.StopAndDrainAsync(3000).GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                AppendLog("停止调试运行失败：" + ex.Message);
+            }
+        }
+
+        private void ResetRuntimeForContextChange()
+        {
+            if (_debugSession != null && _debugSession.IsRunning)
+            {
+                RequestCancelRunForContextChange();
+                WaitDebugSessionDrainSync();
+            }
+            else if (_debugSession != null)
+            {
+                WaitDebugSessionDrainSync();
+            }
+
+            ResetMediaAndRunPresentation();
+        }
+
+        private void ResetMediaAndRunPresentation()
+        {
+            if (!_imageSelection.IsDisposed)
+            {
+                try
+                {
+                    _imageSelection.Clear();
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    System.Diagnostics.Trace.TraceWarning("清空运行媒体快照失败：{0}", ex.Message);
+                }
+            }
+
+            SyncImageSourcesFromController();
+            ResetRunPresentationState();
+        }
+
+        private void ResetRunPresentationState()
+        {
+            _lastNodeSnapshots = null;
+            _firstIssue = null;
+            _lastRunOverallState = StudioNodeRunState.NotRun;
+            _hasRunResult = false;
+            _runElapsedText = "—";
+            _firstIssueBannerText = string.Empty;
+            _lastRunBusGuardCount = 0;
+            for (int f = 0; f < Flows.Count; f++)
+            {
+                StudioFlowTabViewModel tab = Flows[f];
+                if (tab == null)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < tab.Nodes.Count; i++)
+                {
+                    if (tab.Nodes[i] != null)
+                    {
+                        tab.Nodes[i].ResetRunState();
+                    }
+                }
+            }
+
+            OnPropertyChanged(nameof(HasRunResult));
+            OnPropertyChanged(nameof(HasFirstIssue));
+            OnPropertyChanged(nameof(FirstIssue));
+            OnPropertyChanged(nameof(LastRunOverallState));
+            OnPropertyChanged(nameof(LastNodeSnapshots));
+            OnPropertyChanged(nameof(LastRunBusGuardCount));
+            OnPropertyChanged(nameof(RunElapsedText));
+            OnPropertyChanged(nameof(FirstIssueBannerText));
+            OnPropertyChanged(nameof(ResultSummaryBadgeText));
+            RefreshCommandStates();
+        }
+
+        private void ReleaseRunFramesForClose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            ResetMediaAndRunPresentation();
+        }
+
+        /// <summary>
+        /// 关窗前取消并排空在途工程 I/O 与调试运行；全部在 3000 ms 内收敛返回 true，
+        /// 任一超时或异常返回 false（调用方必须暂不放行关闭并保留当前现场）。
+        /// </summary>
+        private async Task<bool> DrainPendingWorkForCloseAsync()
+        {
+            CancellationTokenSource cts = _projectIoCts;
+            if (cts != null)
+            {
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning("关窗排空时取消工程 I/O 令牌已释放，忽略本次取消请求：{0}", ex.Message);
+                }
+            }
+
+            Task ioTask = _activeProjectIoTask;
+            if (ioTask != null)
+            {
+                try
+                {
+                    Task completed = await Task.WhenAny(ioTask, Task.Delay(3000));
+                    if (!ReferenceEquals(completed, ioTask))
+                    {
+                        StatusMessage = "关闭前等待工程操作收敛超时，暂不关闭，请稍后重试";
+                        AppendLog("关闭已暂缓：工程操作未在 3000 ms 内结束，窗口保持打开");
+                        return false;
+                    }
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    System.Diagnostics.Trace.TraceWarning("关闭前等待工程 I/O 收敛失败：{0}", ex.Message);
+                }
+            }
+
+            if (_debugSession != null)
+            {
+                try
+                {
+                    _debugSession.RequestCancelCurrent();
+                    bool drained = await _debugSession.StopAndDrainAsync(3000);
+                    if (!drained)
+                    {
+                        StatusMessage = "关闭前等待在途流程运行停止超时，暂不关闭，请稍后重试";
+                        AppendLog("关闭已暂缓：在途流程运行未在 3000 ms 内停止，窗口保持打开");
+                        return false;
+                    }
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    StatusMessage = "关闭前停止在途流程运行失败，暂不关闭：" + ex.Message;
+                    AppendLog("关闭已暂缓：停止调试运行失败：" + ex.Message);
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        #endregion
+
         #region 状态刷新与日志
 
         private void RefreshDirtyState()
@@ -2321,16 +4129,29 @@ namespace Veyora.Studio.Wpf.ViewModels
             OnPropertyChanged(nameof(SourceBadgeText));
             OnPropertyChanged(nameof(CanEdit));
             OnPropertyChanged(nameof(CanSave));
+            OnPropertyChanged(nameof(CanRunFlow));
             OnPropertyChanged(nameof(IsReadOnlyProtected));
             OnPropertyChanged(nameof(ProtectionNotice));
             OnPropertyChanged(nameof(WindowTitle));
+            RefreshCommandStates();
         }
 
         private void RefreshCommandStates()
         {
+            NewProjectCommand.NotifyCanExecuteChanged();
+            OpenProjectCommand.NotifyCanExecuteChanged();
+            ImportLegacyProjectCommand.NotifyCanExecuteChanged();
             SaveCommand.NotifyCanExecuteChanged();
             SaveAsCommand.NotifyCanExecuteChanged();
+            CancelProjectIoCommand.NotifyCanExecuteChanged();
             AddFlowCommand.NotifyCanExecuteChanged();
+            RenameFlowCommand.NotifyCanExecuteChanged();
+            DeleteFlowCommand.NotifyCanExecuteChanged();
+            RunFlowCommand.NotifyCanExecuteChanged();
+            StopFlowCommand.NotifyCanExecuteChanged();
+            JumpToFirstIssueCommand.NotifyCanExecuteChanged();
+            JumpToHistoryIssueCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanRunFlow));
         }
 
         /// <summary>把事件写入状态栏日志（带本地时间），并保留历史快照。</summary>

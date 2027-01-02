@@ -1,22 +1,30 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using Newtonsoft.Json.Linq;
 
 using Veyora.Flow;
+using Veyora.Studio.Wpf.Debugging;
 
 namespace Veyora.Studio.Wpf.ViewModels
 {
     /// <summary>
     /// 流程画布上的单个节点视图模型：绑定真实 <see cref="ProjectNode"/>（永久 ID 为身份键），
-    /// 位置来自 studio.layout 或界面缺省纵排；运行状态在首批仅区分启用/禁用，不伪造执行结果。
+    /// 位置来自 studio.layout 或界面缺省纵排；B-1d 起接入 7 态运行语义（未运行/禁用/跳过/OK/业务 NG/算法失败/已取消）、
+    /// 运行耗时与首错定位高亮，状态全部来自真实调试运行不可变快照，绝不伪造执行结果。
     /// </summary>
     public sealed class FlowNodeViewModel : ObservableObject
     {
         private double _x;
         private double _y;
         private bool _isSelected;
+        private StudioNodeRunState _runState;
+        private string _runElapsedText = string.Empty;
+        private string _runErrorSummary = string.Empty;
+        private bool _isFirstIssue;
 
         /// <summary>由项目节点与工具描述（未识别工具为 null）构造视图模型。</summary>
         public FlowNodeViewModel(ProjectNode node, VisionToolDescriptor descriptor, int ordinal)
@@ -28,6 +36,7 @@ namespace Veyora.Studio.Wpf.ViewModels
             CategoryName = descriptor != null ? descriptor.Category : "未识别";
             CategoryKey = StudioToolCatalog.ResolveCategoryKey(CategoryName);
             IconKey = StudioToolCatalog.ResolveCategoryIconKey(CategoryKey);
+            _runState = node.IsEnabled ? StudioNodeRunState.NotRun : StudioNodeRunState.Disabled;
         }
 
         /// <summary>底层项目节点（真实参数与启用状态来源）。</summary>
@@ -69,8 +78,26 @@ namespace Veyora.Studio.Wpf.ViewModels
         /// <summary>节点是否启用。</summary>
         public bool IsEnabled => Node.IsEnabled;
 
-        /// <summary>节点启用状态文本（不伪造运行状态）。</summary>
+        /// <summary>节点启用状态文本（启用/已禁用，保持既有口径）。</summary>
         public string StatusText => Node.IsEnabled ? "启用" : "已禁用";
+
+        /// <summary>节点 7 态运行语义（未运行时按启用状态显示未运行/已禁用）。</summary>
+        public StudioNodeRunState RunState => _runState;
+
+        /// <summary>节点 7 态运行状态中文胶囊文案。</summary>
+        public string RunStateText => StudioRunStateFormat.ToText(_runState);
+
+        /// <summary>节点本轮执行耗时文本（如 “12.3 ms”；未执行时为空字符串）。</summary>
+        public string RunElapsedText => _runElapsedText;
+
+        /// <summary>是否为本轮首错/首异常定位的顶层画布节点（用于高亮边框）。</summary>
+        public bool IsFirstIssue => _isFirstIssue;
+
+        /// <summary>节点本轮错误摘要（含错误码与简述；无错/未执行时为空字符串）。</summary>
+        public string RunErrorSummary => _runErrorSummary;
+
+        /// <summary>是否存在错误摘要。</summary>
+        public bool HasRunErrorSummary => !string.IsNullOrEmpty(_runErrorSummary);
 
         /// <summary>卡片副标题：工具显示名 + 永久 ID。</summary>
         public string TypeAndIdText => ToolDisplayName + " · " + NodeIdDisplay;
@@ -118,8 +145,66 @@ namespace Veyora.Studio.Wpf.ViewModels
         }
 
         /// <summary>
+        /// 应用单轮运行不可变快照：按 7 态映射结果刷新胶囊、耗时、错误摘要与首错高亮；
+        /// <paramref name="snapshot"/> 为 null 表示本轮报告未覆盖或上下文已重置（回到未运行/禁用）。
+        /// </summary>
+        public void ApplyRunSnapshot(StudioNodeRunSnapshot snapshot, bool isFirstIssue)
+        {
+            StudioNodeRunState nextState;
+            string nextElapsed;
+            string nextError;
+            bool nextFirstIssue;
+
+            if (!Node.IsEnabled)
+            {
+                nextState = StudioNodeRunState.Disabled;
+                nextElapsed = string.Empty;
+                nextError = string.Empty;
+                nextFirstIssue = false;
+            }
+            else if (snapshot == null)
+            {
+                nextState = StudioNodeRunState.NotRun;
+                nextElapsed = string.Empty;
+                nextError = string.Empty;
+                nextFirstIssue = false;
+            }
+            else
+            {
+                nextState = snapshot.State;
+                nextElapsed = snapshot.WasExecuted ? FormatElapsed(snapshot.ElapsedMs) : string.Empty;
+                nextError = BuildErrorSummary(snapshot);
+                nextFirstIssue = isFirstIssue;
+            }
+
+            bool runStateChanged = _runState != nextState;
+            _runState = nextState;
+            _runElapsedText = nextElapsed ?? string.Empty;
+            _runErrorSummary = nextError ?? string.Empty;
+            _isFirstIssue = nextFirstIssue;
+
+            if (runStateChanged)
+            {
+                OnPropertyChanged(nameof(RunState));
+                OnPropertyChanged(nameof(RunStateText));
+            }
+
+            OnPropertyChanged(nameof(RunElapsedText));
+            OnPropertyChanged(nameof(RunErrorSummary));
+            OnPropertyChanged(nameof(HasRunErrorSummary));
+            OnPropertyChanged(nameof(IsFirstIssue));
+        }
+
+        /// <summary>清空运行态展示（切流程/切工程/重载后回到未运行或禁用）。</summary>
+        public void ResetRunState()
+        {
+            ApplyRunSnapshot(null, false);
+        }
+
+        /// <summary>
         /// 底层 <see cref="ProjectNode"/> 被节点编辑服务原地修改（改名、禁用/启用、粘贴参数）后，
         /// 通知所有由节点字段派生的只读绑定属性刷新；节点对象与视图模型实例保持不变，避免打断画布订阅。
+        /// 启用状态变化同时联动 7 态：禁用立即显示“已禁用”并清空耗时/错误；重新启用则回到“未运行”（等待重跑）。
         /// </summary>
         public void RefreshFromNode()
         {
@@ -130,8 +215,55 @@ namespace Veyora.Studio.Wpf.ViewModels
             OnPropertyChanged(nameof(StatusText));
             OnPropertyChanged(nameof(TypeAndIdText));
             OnPropertyChanged(nameof(Parameters));
+
+            if (!Node.IsEnabled)
+            {
+                if (_runState != StudioNodeRunState.Disabled || _runElapsedText.Length > 0 || _runErrorSummary.Length > 0 || _isFirstIssue)
+                {
+                    ApplyRunSnapshot(null, false);
+                }
+            }
+            else if (_runState == StudioNodeRunState.Disabled)
+            {
+                ApplyRunSnapshot(null, false);
+            }
         }
 
-        private static readonly IReadOnlyList<PortDescriptor> EmptyPorts = new List<PortDescriptor>();
+        private static string BuildErrorSummary(StudioNodeRunSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                return string.Empty;
+            }
+
+            bool isIssueState = snapshot.State == StudioNodeRunState.AlgorithmFailed
+                || snapshot.State == StudioNodeRunState.BusinessNg
+                || snapshot.State == StudioNodeRunState.Canceled;
+            if (!isIssueState)
+            {
+                return string.Empty;
+            }
+
+            string code = snapshot.ErrorCode ?? string.Empty;
+            string message = snapshot.Message ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                message = StudioRunStateFormat.ToText(snapshot.State);
+            }
+
+            return string.IsNullOrEmpty(code) ? message : "[" + code + "] " + message;
+        }
+
+        private static string FormatElapsed(double elapsedMs)
+        {
+            if (double.IsNaN(elapsedMs) || double.IsInfinity(elapsedMs) || elapsedMs < 0.0)
+            {
+                return string.Empty;
+            }
+
+            return Math.Round(elapsedMs, 1, MidpointRounding.AwayFromZero).ToString("0.#", CultureInfo.InvariantCulture) + " ms";
+        }
+
+        private static readonly IReadOnlyList<PortDescriptor> EmptyPorts = Array.Empty<PortDescriptor>();
     }
 }

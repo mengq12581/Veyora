@@ -56,7 +56,8 @@
       </Border>
 
       <StackPanel Grid.Row="1" Margin="14,12,14,14">
-        <TextBlock Text="输入新的节点显示名（永久 ID 不变，跨节点引用无需改写；不得以 @ 开头或与流程内已有节点重名）："
+        <TextBlock x:Name="HintText"
+                   Text="输入新的节点显示名（永久 ID 不变，跨节点引用无需改写；不得以 @ 开头或与流程内已有节点重名）："
                    FontSize="11"
                    LineHeight="17"
                    Foreground="{StaticResource Studio.Brush.Text2}"

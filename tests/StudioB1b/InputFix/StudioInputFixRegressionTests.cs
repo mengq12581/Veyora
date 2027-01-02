@@ -179,6 +179,16 @@ namespace Veyora.Studio.B1b.Tests
             {
                 return false;
             }
+
+            public string PromptFlowRename(string currentName)
+            {
+                return null;
+            }
+
+            public bool ConfirmFlowDelete(string flowName, int nodeCount)
+            {
+                return false;
+            }
         }
 
         private static void InjectLinkEditService(StudioWindowViewModel vm, IStudioLinkEditService service)

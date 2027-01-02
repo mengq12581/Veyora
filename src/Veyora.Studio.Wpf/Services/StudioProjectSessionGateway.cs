@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Newtonsoft.Json.Linq;
 
@@ -19,7 +21,7 @@ namespace Veyora.Studio.Wpf.Services
     /// 随包资源，均无法保证无损迁移/另存，进入只读保护（可安全查看，禁止升级/编辑/保存）；
     /// 仅含 studio.layout 扩展的工程保持正常可编辑。
     /// </summary>
-    public sealed class StudioProjectSessionGateway : IStudioProjectGateway, IDisposable
+    public sealed class StudioProjectSessionGateway : IStudioAsyncProjectGateway, IDisposable
     {
         /// <summary>新建工程默认流程名。</summary>
         public const string DefaultFlowName = "流程1";
@@ -29,6 +31,8 @@ namespace Veyora.Studio.Wpf.Services
 
         private readonly VyPackageOptions _options;
         private readonly IReadOnlyList<IProjectPackageExtension> _packageExtensions;
+        // 同步与异步入口共用的串行门锁：严禁并发重叠新建/打开/导入/保存导致的会话与资源根竞态。
+        private readonly SemaphoreSlim _ioGate = new SemaphoreSlim(1, 1);
         private ProjectSession<JObject> _session;
         private StudioProjectSessionData _current;
         private bool _disposed;
@@ -51,6 +55,176 @@ namespace Veyora.Studio.Wpf.Services
         public StudioProjectSessionData CreateNew()
         {
             ThrowIfDisposed();
+            _ioGate.Wait();
+            try
+            {
+                ThrowIfDisposed();
+                return CreateNewCore(CancellationToken.None);
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        /// <inheritdoc />
+        public StudioProjectSessionData Open(string path)
+        {
+            ThrowIfDisposed();
+            _ioGate.Wait();
+            try
+            {
+                ThrowIfDisposed();
+                return OpenCore(path, CancellationToken.None);
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        /// <inheritdoc />
+        public StudioProjectSessionData ImportLegacyJson(string path)
+        {
+            ThrowIfDisposed();
+            _ioGate.Wait();
+            try
+            {
+                ThrowIfDisposed();
+                return ImportLegacyJsonCore(path, CancellationToken.None);
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        /// <inheritdoc />
+        public StudioProjectSessionData Save(StudioProjectSessionData session, string nativePath)
+        {
+            ThrowIfDisposed();
+            _ioGate.Wait();
+            try
+            {
+                ThrowIfDisposed();
+                return SaveCore(session, nativePath, CancellationToken.None);
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        /// <inheritdoc />
+        public bool HasUnsavedChanges(StudioProjectSessionData session)
+        {
+            ThrowIfDisposed();
+            _ioGate.Wait();
+            try
+            {
+                ThrowIfDisposed();
+                EnsureCurrentSession(session);
+                return _session.HasUnsavedChanges;
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        /// <inheritdoc />
+        public Task<StudioProjectSessionData> CreateNewAsync(CancellationToken cancellationToken)
+        {
+            return RunAsync(() => CreateNewCore(cancellationToken), cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task<StudioProjectSessionData> OpenAsync(string path, CancellationToken cancellationToken)
+        {
+            return RunAsync(() => OpenCore(path, cancellationToken), cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task<StudioProjectSessionData> ImportLegacyJsonAsync(string path, CancellationToken cancellationToken)
+        {
+            return RunAsync(() => ImportLegacyJsonCore(path, cancellationToken), cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task<StudioProjectSessionData> SaveAsync(StudioProjectSessionData session, string nativePath, CancellationToken cancellationToken)
+        {
+            return RunAsync(() => SaveCore(session, nativePath, cancellationToken), cancellationToken);
+        }
+
+        /// <summary>释放当前内核会话及其持有的 .VY 解压资源根；重复调用安全，等待在途工程 I/O 完成后释放。</summary>
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _ioGate.Wait();
+            try
+            {
+                _current = null;
+                ProjectSession<JObject> session = _session;
+                _session = null;
+                if (session != null)
+                {
+                    session.Dispose();
+                }
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        /// <summary>
+        /// 异步统一入口：先串行取得门锁（支持取消等待），再经 <see cref="Task.Run(Func{StudioProjectSessionData})"/>
+        /// 把解包/升级/压缩/哈希等重 I/O 移出 UI 线程；任何取消或失败都在核心方法内释放试探会话后再回传。
+        /// </summary>
+        private async Task<StudioProjectSessionData> RunAsync(
+            Func<StudioProjectSessionData> operation,
+            CancellationToken cancellationToken)
+        {
+            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
+            await EnterGateAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                ThrowIfDisposed();
+                cancellationToken.ThrowIfCancellationRequested();
+                return await Task.Run(operation).ConfigureAwait(false);
+            }
+            finally
+            {
+                _ioGate.Release();
+            }
+        }
+
+        private async Task EnterGateAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _ioGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+            {
+                if (ex.GetType() != typeof(OperationCanceledException))
+                {
+                    throw new OperationCanceledException("工程操作已取消。", ex, cancellationToken);
+                }
+
+                throw;
+            }
+        }
+
+        private StudioProjectSessionData CreateNewCore(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             ProjectSession<JObject> tentative = CreateTentativeSession();
             bool adopted = false;
             try
@@ -61,13 +235,15 @@ namespace Veyora.Studio.Wpf.Services
                     throw ToException(created, "新建工程失败");
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 ProjectDocument<JObject> document = tentative.Document;
                 var data = new StudioProjectSessionData(
                     document,
                     StudioProjectOrigin.New,
                     nativePath: null,
                     sourcePath: null,
-                    sourceSchemaVersion: 0);
+                    sourceSchemaVersion: 0,
+                    resourceRoot: tentative.ResourceRoot);
                 adopted = true;
                 return SwapTo(tentative, data);
             }
@@ -80,24 +256,15 @@ namespace Veyora.Studio.Wpf.Services
             }
         }
 
-        /// <inheritdoc />
-        public StudioProjectSessionData Open(string path)
+        private StudioProjectSessionData OpenCore(string path, CancellationToken cancellationToken)
         {
-            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(path))
             {
                 throw new StudioProjectException("SESSION_PATH_INVALID", "工程文件路径不能为空。");
             }
 
-            string fullPath;
-            try
-            {
-                fullPath = Path.GetFullPath(path);
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
-            {
-                throw new StudioProjectException("SESSION_PATH_INVALID", "工程文件路径无效：" + path + "：" + ex.Message, ex);
-            }
+            string fullPath = ResolveFullPath(path, "工程文件路径");
 
             bool isPackage = ProjectPackageFormat.IsPackageExtension(fullPath);
             bool isLegacyJson = ProjectPackageFormat.IsLegacyJsonExtension(fullPath);
@@ -108,27 +275,21 @@ namespace Veyora.Studio.Wpf.Services
                     "不支持的工程文件类型：" + fullPath + "（支持 " + NativeExtension + " 单文件工程与旧版 *.rvproj.json 工程）。");
             }
 
-            return OpenWithSession(fullPath, isPackage ? StudioProjectOrigin.NativePackage : StudioProjectOrigin.LegacyJsonImport);
+            return OpenWithSessionCore(
+                fullPath,
+                isPackage ? StudioProjectOrigin.NativePackage : StudioProjectOrigin.LegacyJsonImport,
+                cancellationToken);
         }
 
-        /// <inheritdoc />
-        public StudioProjectSessionData ImportLegacyJson(string path)
+        private StudioProjectSessionData ImportLegacyJsonCore(string path, CancellationToken cancellationToken)
         {
-            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(path))
             {
                 throw new StudioProjectException("SESSION_PATH_INVALID", "旧工程文件路径不能为空。");
             }
 
-            string fullPath;
-            try
-            {
-                fullPath = Path.GetFullPath(path);
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
-            {
-                throw new StudioProjectException("SESSION_PATH_INVALID", "旧工程文件路径无效：" + path + "：" + ex.Message, ex);
-            }
+            string fullPath = ResolveFullPath(path, "旧工程文件路径");
 
             if (!ProjectPackageFormat.IsLegacyJsonExtension(fullPath))
             {
@@ -137,13 +298,15 @@ namespace Veyora.Studio.Wpf.Services
                     "仅支持导入旧版 *.rvproj.json 工程文件：" + fullPath);
             }
 
-            return OpenWithSession(fullPath, StudioProjectOrigin.LegacyJsonImport);
+            return OpenWithSessionCore(fullPath, StudioProjectOrigin.LegacyJsonImport, cancellationToken);
         }
 
-        /// <inheritdoc />
-        public StudioProjectSessionData Save(StudioProjectSessionData session, string nativePath)
+        private StudioProjectSessionData SaveCore(
+            StudioProjectSessionData session,
+            string nativePath,
+            CancellationToken cancellationToken)
         {
-            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
             EnsureCurrentSession(session);
 
             if (session.IsReadOnlyProtected)
@@ -158,15 +321,7 @@ namespace Veyora.Studio.Wpf.Services
                 throw new StudioProjectException("SESSION_PATH_INVALID", "保存路径不能为空。");
             }
 
-            string fullPath;
-            try
-            {
-                fullPath = Path.GetFullPath(nativePath);
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
-            {
-                throw new StudioProjectException("SESSION_PATH_INVALID", "保存路径无效：" + nativePath + "：" + ex.Message, ex);
-            }
+            string fullPath = ResolveFullPath(nativePath, "保存路径");
 
             if (!ProjectPackageFormat.IsPackageExtension(fullPath))
             {
@@ -184,6 +339,8 @@ namespace Veyora.Studio.Wpf.Services
                     fullPath);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
+
             string currentFilePath = _session.FilePath;
             bool sameNativeTarget = !string.IsNullOrWhiteSpace(currentFilePath)
                 && ProjectPackageFormat.IsPackageExtension(currentFilePath)
@@ -200,48 +357,33 @@ namespace Veyora.Studio.Wpf.Services
                 throw ToException(saved, "保存工程失败");
             }
 
+            // 内核原子落盘保证临时文件清理或临时文件刷新后原子替换，不会留半成品、不会破坏既有目标；
+            // 若在落盘期间收到取消，则回传取消异常且不提交新的会话元数据（会话引用与原件仍保持一致可用）。
+            cancellationToken.ThrowIfCancellationRequested();
+
             string effectivePath = string.IsNullOrWhiteSpace(_session.FilePath) ? fullPath : _session.FilePath;
-            _current = _current.WithSaved(effectivePath);
+            _current = _current.WithSaved(effectivePath, _session.ResourceRoot);
             return _current;
         }
 
-        /// <inheritdoc />
-        public bool HasUnsavedChanges(StudioProjectSessionData session)
+        private StudioProjectSessionData OpenWithSessionCore(
+            string fullPath,
+            StudioProjectOrigin origin,
+            CancellationToken cancellationToken)
         {
-            ThrowIfDisposed();
-            EnsureCurrentSession(session);
-            return _session.HasUnsavedChanges;
-        }
-
-        /// <summary>释放当前内核会话及其持有的 .VY 解压资源根；重复调用安全。</summary>
-        public void Dispose()
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            _current = null;
-            ProjectSession<JObject> session = _session;
-            _session = null;
-            if (session != null)
-            {
-                session.Dispose();
-            }
-        }
-
-        private StudioProjectSessionData OpenWithSession(string fullPath, StudioProjectOrigin origin)
-        {
+            cancellationToken.ThrowIfCancellationRequested();
             ProjectSession<JObject> tentative = CreateTentativeSession();
             bool adopted = false;
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 OperationResult opened = tentative.Open(fullPath);
                 if (!opened.IsSuccess)
                 {
                     throw ToException(opened, "打开工程失败");
                 }
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 ProjectDocument<JObject> document = tentative.Document;
                 int sourceVersion = document.SourceSchemaVersion > 0 ? document.SourceSchemaVersion : document.SchemaVersion;
@@ -255,6 +397,7 @@ namespace Veyora.Studio.Wpf.Services
                 {
                     if (document.SchemaVersion != ProjectJson.NodeIdentitySchemaVersion)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         OperationResult upgraded = tentative.UpgradeToNodeIdentity();
                         if (!upgraded.IsSuccess)
                         {
@@ -265,6 +408,8 @@ namespace Veyora.Studio.Wpf.Services
                     ValidateLayoutExtension(document, fullPath);
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var data = new StudioProjectSessionData(
                     document,
                     origin,
@@ -272,7 +417,8 @@ namespace Veyora.Studio.Wpf.Services
                     sourcePath: fullPath,
                     sourceSchemaVersion: sourceVersion,
                     isReadOnlyProtected: isProtected,
-                    protectionReason: protectionReason);
+                    protectionReason: protectionReason,
+                    resourceRoot: tentative.ResourceRoot);
                 adopted = true;
                 return SwapTo(tentative, data);
             }
@@ -282,6 +428,18 @@ namespace Veyora.Studio.Wpf.Services
                 {
                     tentative.Dispose();
                 }
+            }
+        }
+
+        private static string ResolveFullPath(string path, string label)
+        {
+            try
+            {
+                return Path.GetFullPath(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                throw new StudioProjectException("SESSION_PATH_INVALID", label + "无效：" + path + "：" + ex.Message, ex);
             }
         }
 

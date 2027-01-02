@@ -25,7 +25,7 @@ namespace Veyora.Studio.Wpf.ViewModels
         public ProjectFlow<JObject> Flow { get; }
 
         /// <summary>在文档流程列表中的序号。</summary>
-        public int Index { get; }
+        public int Index { get; private set; }
 
         /// <summary>流程显示名。</summary>
         public string Name => Flow.Name ?? string.Empty;
@@ -47,6 +47,25 @@ namespace Veyora.Studio.Wpf.ViewModels
         public void NotifyNodeCountChanged()
         {
             OnPropertyChanged(nameof(NodeCountText));
+        }
+
+        /// <summary>流程重命名成功后刷新页签显示名（底层流程对象的 Name 已由流程管理服务迁移）。</summary>
+        public void NotifyFlowRenamed()
+        {
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(NodeCountText));
+        }
+
+        /// <summary>删除前序流程后同步页签在文档中的新序号。</summary>
+        public void SetIndex(int index)
+        {
+            if (Index == index)
+            {
+                return;
+            }
+
+            Index = index;
+            OnPropertyChanged(nameof(Index));
         }
     }
 }

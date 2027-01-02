@@ -117,6 +117,30 @@ namespace Veyora.Studio.Wpf.Services
             return dialog.ShowDialog() == true;
         }
 
+        /// <inheritdoc />
+        public string PromptFlowRename(string currentName)
+        {
+            var dialog = new StudioRenameDialog(
+                currentName,
+                "重命名流程",
+                "输入新的流程名称（最多 64 个字符，不得包含 / \\ : * ? \" < > | 等非法字符，且不得与工程内其他流程重名）：");
+            AttachOwner(dialog);
+            bool? accepted = dialog.ShowDialog();
+            return accepted == true ? dialog.NewName : null;
+        }
+
+        /// <inheritdoc />
+        public bool ConfirmFlowDelete(string flowName, int nodeCount)
+        {
+            string message = "确定要删除流程「" + (flowName ?? string.Empty) + "」吗？\n该流程包含 "
+                + Math.Max(0, nodeCount).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " 个节点，删除后不可恢复（保存工程后生效）。";
+            // 删除流程为破坏性操作：确认按钮不作默认键，按 Enter 默认落到“取消”，必须显式点击才应用。
+            var dialog = new StudioConfirmDialog("确认删除流程", message, "确认删除", "取消", false);
+            AttachOwner(dialog);
+            return dialog.ShowDialog() == true;
+        }
+
         private void AttachOwner(Window dialog)
         {
             Window owner = _ownerProvider();
