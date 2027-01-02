@@ -958,6 +958,11 @@ namespace Veyora.StudioB1b.Remediation
             public void Dispose()
             {
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>可控挂起/完成运行的调试会话替身，用于验证运行中命令防护、关窗排空超时与恢复。</summary>
@@ -1050,6 +1055,11 @@ namespace Veyora.StudioB1b.Remediation
             public void Dispose()
             {
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>同步完成排空的调试会话替身：使 TryCloseAsync 在 Closing 栈内同步完成，用于验证二次关闭必须经调度器延后。</summary>
@@ -1101,6 +1111,11 @@ namespace Veyora.StudioB1b.Remediation
             public void Dispose()
             {
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>记录排空调用顺序的调试会话替身（与记录网关共享事件序列）。</summary>
@@ -1142,6 +1157,11 @@ namespace Veyora.StudioB1b.Remediation
             public void Dispose()
             {
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>真实调试会话包装：真实运行后破坏最后一帧副本使媒体转换在第 2 帧失败，同时保留第一帧用于验证结果释放。</summary>
@@ -1200,6 +1220,11 @@ namespace Veyora.StudioB1b.Remediation
             {
                 _inner.Dispose();
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>记录网关异步调用的装饰器：委托真实 <see cref="StudioProjectSessionGateway"/> 并写入共享事件序列。</summary>

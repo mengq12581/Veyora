@@ -195,6 +195,16 @@ namespace Veyora.Studio.B1b.Tests
                 // 默认安全项：继续编辑并保留草稿。
                 return false;
             }
+
+            public string ShowOpenImageFileDialog(string initialDirectory)
+            {
+                return null;
+            }
+
+            public string ShowSelectFolderDialog(string initialDirectory)
+            {
+                return null;
+            }
         }
 
         private static void InjectLinkEditService(StudioWindowViewModel vm, IStudioLinkEditService service)

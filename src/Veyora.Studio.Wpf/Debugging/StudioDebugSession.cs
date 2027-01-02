@@ -253,6 +253,36 @@ namespace Veyora.Studio.Wpf.Debugging
         }
 
         /// <summary>
+        /// 使当前执行环境的模型缓存中指定模型路径失效；环境尚未创建或会话已释放时返回 false。
+        /// </summary>
+        public bool InvalidateModelCache(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            lock (_sync)
+            {
+                ExecutionEnvironment environment = _environment;
+                if (environment == null || Volatile.Read(ref _disposed) != 0)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    return environment.ModelCache.Invalidate(path);
+                }
+                catch (ObjectDisposedException ex)
+                {
+                    Trace.TraceWarning("刷新模型缓存失败（模型缓存已释放）：{0}", ex.Message);
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>
         /// 释放调试会话：置位关闭标记、取消在途运行并有界排空，随后释放执行器与模型缓存；重复调用幂等安全。
         /// </summary>
         public void Dispose()

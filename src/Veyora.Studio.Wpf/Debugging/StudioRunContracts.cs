@@ -291,6 +291,12 @@ namespace Veyora.Studio.Wpf.Debugging
         /// 未释放的会话在排空成功后仍可继续发起新一轮运行。
         /// </summary>
         Task<bool> StopAndDrainAsync(int timeoutMs = 3000);
+
+        /// <summary>
+        /// 使当前执行环境的模型缓存中指定模型路径失效（工程保存新模板后刷新缓存）；
+        /// 环境尚未创建或会话已释放时返回 false，不抛异常。
+        /// </summary>
+        bool InvalidateModelCache(string path);
     }
 
     /// <summary>单个已捕获的图像输出端口快照条目（持有脱离总线生命周期的独立显示帧副本）。</summary>

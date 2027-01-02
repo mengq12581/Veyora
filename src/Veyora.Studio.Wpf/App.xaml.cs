@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 
+using Veyora.Flow;
+using Veyora.Halcon;
 using Veyora.Studio.Wpf.Debugging;
 using Veyora.Studio.Wpf.Editing.Drop;
 using Veyora.Studio.Wpf.Services;
@@ -26,7 +28,60 @@ namespace Veyora.Studio.Wpf
             _debugSession = new StudioDebugSession();
             var dialogs = new StudioWpfDialogService(() => MainWindow);
             var descriptors = StudioAppComposition.LoadPlatformToolDescriptors();
-            var viewModel = new StudioWindowViewModel(_gateway, dialogs, descriptors, _debugSession);
+            StudioWindowViewModel viewModel = null;
+            var bindings = new StudioOperatorEditorHostBindings
+            {
+                PickImageFile = initialDirectory => dialogs.ShowOpenImageFileDialog(initialDirectory),
+                PickFolder = initialDirectory => dialogs.ShowSelectFolderDialog(initialDirectory),
+                MatchingService = new MatchingService()
+            };
+            OperatorEditorFactoryRegistry factoryRegistry = StudioAppComposition.CreateOperatorEditorFactoryRegistry(bindings);
+            bindings.PreviewFrameProvider = () =>
+            {
+                VisionFrameSnapshot displayCopy;
+                return viewModel != null && viewModel.TryCreateDisplayFrameCopy(out displayCopy) ? displayCopy : null;
+            };
+            bindings.StagingRootProvider = () => viewModel != null ? viewModel.ResolveMatchingStagingRoot() : null;
+            bindings.RegisterStagedModel = (stagedFilePath, targetRelativeModelPath) =>
+            {
+                if (viewModel != null)
+                {
+                    viewModel.RegisterStagedModel(stagedFilePath, targetRelativeModelPath);
+                }
+            };
+            bindings.OnMatchingDisplayConfigChanged = overlay =>
+            {
+                if (viewModel != null)
+                {
+                    viewModel.ApplyMatchingDisplayConfig(overlay);
+                }
+            };
+            bindings.CaptureUpstreamPoseAsync = cancellationToken =>
+                viewModel != null
+                    ? viewModel.CaptureUpstreamPoseForActiveEditorAsync(cancellationToken)
+                    : System.Threading.Tasks.Task.FromResult<Veyora.Core.Geometry.ImagePosePx?>(null);
+            bindings.OnMeasureCircleDisplayConfigChanged = config =>
+            {
+                if (viewModel != null)
+                {
+                    viewModel.ApplyMeasureCircleDisplayConfig(config);
+                }
+            };
+            bindings.OnMeasureCircleDraftCaliperChanged = geometry =>
+            {
+                if (viewModel != null)
+                {
+                    viewModel.ApplyMeasureCircleDraftCaliper(geometry);
+                }
+            };
+            bindings.OnCreateRoiDraftRoiChanged = shape =>
+            {
+                if (viewModel != null)
+                {
+                    viewModel.ApplyCreateRoiDraftRoi(shape);
+                }
+            };
+            viewModel = new StudioWindowViewModel(_gateway, dialogs, descriptors, _debugSession, null, factoryRegistry);
             // 工作台主窗口与视图模型复用同一份真实平台工具目录，拖入创建节点的默认参数与左侧工具箱完全同源。
             var window = new MainWindow(viewModel, new ToolNodeCreationService(descriptors));
             MainWindow = window;

@@ -15,14 +15,22 @@ using Newtonsoft.Json.Linq;
 
 using Veyora.Flow;
 using Veyora.Halcon;
+using Veyora.Core.Geometry;
+using Veyora.Core.Overlay;
+using Veyora.Core.Roi;
+using Veyora.Platform.FlowAdapters;
 using Veyora.Studio.Wpf.Debugging;
 using Veyora.Studio.Wpf.Editing.Drop;
 using Veyora.Studio.Wpf.Editing.Flows;
 using Veyora.Studio.Wpf.Editing.Links;
 using Veyora.Studio.Wpf.Editing.Nodes;
 using Veyora.Studio.Wpf.Editors;
+using Veyora.Studio.Wpf.Editors.CreateRoi;
+using Veyora.Studio.Wpf.Editors.Matching;
+using Veyora.Studio.Wpf.Editors.MeasureCircle;
 using Veyora.Studio.Wpf.Media;
 using Veyora.Studio.Wpf.Services;
+using Veyora.Wpf.Common.Canvas;
 using Veyora.Wpf.Common.ViewModels;
 
 namespace Veyora.Studio.Wpf.ViewModels
@@ -54,7 +62,18 @@ namespace Veyora.Studio.Wpf.ViewModels
         private readonly StudioImageSourceSelectionController _imageSelection;
         private readonly StudioPortResultProjector _portProjector;
         private readonly OperatorDraftTrialService _trialService;
+        private readonly IStudioDebugSession _trialDebugSession;
         private readonly OperatorEditorCoordinator _editorCoordinator;
+        private readonly Dictionary<string, string> _stagedModelRegistrations =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _pendingStagedModelMappings =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _pendingModelInvalidationPaths = new List<string>();
+        private StudioRawRunOutputs _lastRawRunOutputs;
+        private string _lastRawRunOutputsFlowName = string.Empty;
+        private CanvasOverlayRenderOptions _overlayRenderOptions = CanvasOverlayRenderOptions.Default;
+        private RoiShape _activeRoiShape;
+        private CircleCaliperHandleModel _activeCircleCaliper;
         private NodeParameterClipboard _parameterClipboard = NodeParameterClipboard.Empty;
         private StudioOperatorEditorHostViewModel _editorHost;
         private ProjectFlow<JObject> _pendingEditorFlow;
@@ -155,7 +174,8 @@ namespace Veyora.Studio.Wpf.ViewModels
             _runHistoryStore = new StudioRunHistoryStore();
             _imageSelection = new StudioImageSourceSelectionController();
             _portProjector = new StudioPortResultProjector();
-            _trialService = new OperatorDraftTrialService(trialDebugSession ?? new StudioDebugSession());
+            _trialDebugSession = trialDebugSession ?? new StudioDebugSession();
+            _trialService = new OperatorDraftTrialService(_trialDebugSession);
             _editorCoordinator = new OperatorEditorCoordinator(
                 editorFactories,
                 ordered,
@@ -859,6 +879,879 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         #endregion
 
+        #region B-2a 算子编辑器宿主接线（画布同步、显示配置重绘、模板暂存与缓存失效、上游位姿捕获）
+
+        /// <summary>
+        /// 当前右侧画布叠加层渲染配置：显示配置变更仅更新本属性并触发画布重绘，
+        /// 绝不触发算子运行或写入运行历史。
+        /// </summary>
+        public CanvasOverlayRenderOptions OverlayRenderOptions => _overlayRenderOptions;
+
+        /// <summary>当前活跃编辑器推送到右侧画布的临时 ROI 编辑几何；非 CreateROI 编辑器时为 null。</summary>
+        public RoiShape ActiveRoiShape => _activeRoiShape;
+
+        /// <summary>当前活跃测圆编辑器推送到右侧画布的圆卡尺手柄模型；非 MeasureCircle 编辑器时为 null。</summary>
+        public CircleCaliperHandleModel ActiveCircleCaliper => _activeCircleCaliper;
+
+        /// <summary>模板暂存资源根（工程资源解压根目录）；未打开工程或无资源根时为 null。</summary>
+        public string ResolveMatchingStagingRoot()
+        {
+            return _session != null ? _session.ResourceRoot : null;
+        }
+
+        /// <summary>
+        /// 登记三级模板确认后待落盘的暂存映射（按目标相对路径覆盖式登记）：
+        /// 此时仅登记不覆盖现网模型文件，待工程保存时原子替换；二级编辑器取消或工程放弃时清理。
+        /// </summary>
+        public void RegisterStagedModel(string stagedFilePath, string targetRelativeModelPath)
+        {
+            if (string.IsNullOrWhiteSpace(stagedFilePath) || string.IsNullOrWhiteSpace(targetRelativeModelPath))
+            {
+                return;
+            }
+
+            string normalizedTarget;
+            try
+            {
+                normalizedTarget = MatchingTemplateStagingStore.NormalizeTargetRelativePath(targetRelativeModelPath);
+            }
+            catch (ArgumentException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("忽略非法的模板暂存目标相对路径：{0}", ex.Message);
+                return;
+            }
+
+            string stagedFullPath;
+            try
+            {
+                stagedFullPath = Path.GetFullPath(stagedFilePath.Trim());
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("忽略非法的模板暂存文件路径：{0}", ex.Message);
+                return;
+            }
+
+            string previous;
+            if (_stagedModelRegistrations.TryGetValue(normalizedTarget, out previous)
+                && !string.Equals(previous, stagedFullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                DeleteStagedFileUnderCurrentRoot(previous);
+            }
+
+            _stagedModelRegistrations[normalizedTarget] = stagedFullPath;
+        }
+
+        /// <summary>
+        /// 模板匹配显示配置变更回调：仅由草稿 mDisplayOverlay 快照更新画布叠加层渲染配置，
+        /// 仅触发画布重绘，绝不运行算子、绝不写运行历史。
+        /// </summary>
+        public void ApplyMatchingDisplayConfig(JObject overlay)
+        {
+            if (overlay == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var visibility = new Dictionary<OverlayLayer, bool>();
+                JObject layers = overlay["Layers"] as JObject;
+                ApplyLayerVisibility(layers, "SearchRoi", OverlayLayer.SearchRoi, visibility);
+                ApplyLayerVisibility(layers, "Caliper", OverlayLayer.Caliper, visibility);
+                ApplyLayerVisibility(layers, "FeaturePoint", OverlayLayer.FeaturePoint, visibility);
+                ApplyLayerVisibility(layers, "ResultContour", OverlayLayer.ResultContour, visibility);
+                ApplyLayerVisibility(layers, "ReferenceDatum", OverlayLayer.ReferenceDatum, visibility);
+                ApplyLayerVisibility(layers, "Annotation", OverlayLayer.Annotation, visibility);
+
+                JObject style = overlay["Style"] as JObject ?? overlay;
+                string okColor = ReadOptionalString(style, "OkColorHex") ?? CanvasOverlayRenderOptions.DefaultOkColorHex;
+                string ngColor = ReadOptionalString(style, "NgColorHex") ?? CanvasOverlayRenderOptions.DefaultNgColorHex;
+                double? lineWidth = ReadOptionalPositiveDouble(style, "LineWidthPx");
+                double? fontSize = ReadOptionalPositiveDouble(style, "FontSizePt");
+                SetOverlayRenderOptions(BuildOverlayRenderOptions(visibility, okColor, ngColor, lineWidth, fontSize));
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("应用模板匹配显示配置失败，保留原渲染配置：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 测圆显示配置变更回调：仅更新画布叠加层渲染配置并重绘，绝不运行算子、绝不写运行历史。
+        /// </summary>
+        public void ApplyMeasureCircleDisplayConfig(MeasureCircleDisplayConfig config)
+        {
+            if (config == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var visibility = new Dictionary<OverlayLayer, bool>
+                {
+                    [OverlayLayer.SearchRoi] = config.ShowSearchRoi,
+                    [OverlayLayer.Caliper] = config.ShowCaliper,
+                    [OverlayLayer.FeaturePoint] = config.ShowFeaturePoint,
+                    [OverlayLayer.ResultContour] = config.ShowResultContour,
+                    [OverlayLayer.ReferenceDatum] = config.ShowReferenceDatum,
+                    [OverlayLayer.Annotation] = config.ShowAnnotation
+                };
+                double? lineWidth = config.LineWidthPx > 0.0 ? (double?)config.LineWidthPx : null;
+                double? fontSize = config.FontSizePt > 0.0 ? (double?)config.FontSizePt : null;
+                SetOverlayRenderOptions(BuildOverlayRenderOptions(visibility, config.OkColorHex, config.NgColorHex, lineWidth, fontSize));
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("应用测圆显示配置失败，保留原渲染配置：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>测圆草稿圆卡尺几何变更回调：把 DTO 转为画布圆卡尺手柄模型并推送到右侧画布。</summary>
+        public void ApplyMeasureCircleDraftCaliper(CircleCaliperGeometryDto geometry)
+        {
+            if (geometry == null)
+            {
+                return;
+            }
+
+            SetActiveCircleCaliper(CreateCaliperHandleModel("measure-circle-caliper", geometry));
+        }
+
+        /// <summary>创建 ROI 草稿几何变更回调：把当前草稿 ROI 几何推送到右侧画布编辑层。</summary>
+        public void ApplyCreateRoiDraftRoi(RoiShape shape)
+        {
+            if (shape == null)
+            {
+                return;
+            }
+
+            SetActiveRoiShape(shape);
+        }
+
+        /// <summary>
+        /// 画布 ROI 拖动/缩放后的回写入口：仅当活跃编辑器为 CreateROI 编辑器时把画布几何回填到草稿与界面。
+        /// </summary>
+        public void NotifyCanvasRoiChanged(RoiShape shape)
+        {
+            if (shape == null || _editorCoordinator == null)
+            {
+                return;
+            }
+
+            OperatorEditorSession session = _editorCoordinator.ActiveSession;
+            if (session == null || session.IsReadOnly)
+            {
+                return;
+            }
+
+            var roiEditor = session.Editor as CreateRoiOperatorEditorViewModel;
+            if (roiEditor == null)
+            {
+                return;
+            }
+
+            try
+            {
+                roiEditor.ApplyRoiFromCanvas(shape);
+                SetActiveRoiShape(shape);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("画布 ROI 几何回填编辑器失败：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 画布圆卡尺手柄拖动后的回写入口：仅当活跃编辑器为测圆编辑器时把几何回填到草稿与界面。
+        /// </summary>
+        public void NotifyCanvasCircleCaliperChanged(CircleCaliperHandleModel caliper)
+        {
+            if (caliper == null || _editorCoordinator == null)
+            {
+                return;
+            }
+
+            OperatorEditorSession session = _editorCoordinator.ActiveSession;
+            if (session == null || session.IsReadOnly)
+            {
+                return;
+            }
+
+            var circleEditor = session.Editor as MeasureCircleOperatorEditorViewModel;
+            if (circleEditor == null)
+            {
+                return;
+            }
+
+            try
+            {
+                CircleCaliperGeometryDto current = circleEditor.BuildCaliperGeometry();
+                double spacing = current != null ? current.CaliperSpacingPx : 0.0;
+                var geometry = new CircleCaliperGeometryDto(
+                    caliper.CenterColumnPx,
+                    caliper.CenterRowPx,
+                    caliper.RadiusPx,
+                    caliper.HalfLength1Px,
+                    caliper.HalfLength2Px,
+                    caliper.StartPhiRad,
+                    caliper.EndPhiRad,
+                    spacing);
+                if (circleEditor.ApplyCaliperFromCanvas(geometry))
+                {
+                    SetActiveCircleCaliper(caliper);
+                }
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("画布圆卡尺几何回填编辑器失败：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 捕获当前活跃位置修正编辑器的上游位姿：优先读取最近一次主流程运行的原始端口值，
+        /// 缺失时以后缀试算隔离会话运行前缀流程提取上游 ImagePosePx（绝不污染主流程运行历史）。
+        /// </summary>
+        public async Task<ImagePosePx?> CaptureUpstreamPoseForActiveEditorAsync(CancellationToken cancellationToken)
+        {
+            OperatorEditorSession session = _editorCoordinator != null ? _editorCoordinator.ActiveSession : null;
+            if (session == null || !string.Equals(session.ToolTypeId, ToolTypeIds.PositionCorrection, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            ProjectNode draftNode = session.DraftNode;
+            ProjectFlow<JObject> flow = ResolveActiveEditorFlow(session.FlowName);
+            ImagePosePx pose;
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> lastPorts =
+                _lastRawRunOutputs != null ? _lastRawRunOutputs.PortValues : null;
+            if (lastPorts != null
+                && flow != null
+                && string.Equals(_lastRawRunOutputsFlowName, flow.Name ?? string.Empty, StringComparison.Ordinal)
+                && TryExtractUpstreamPose(lastPorts, flow, draftNode, session.NodeId, out pose))
+            {
+                return pose;
+            }
+
+            if (flow == null || _trialService == null)
+            {
+                return null;
+            }
+
+            StudioDebugRunOptions options = BuildDebugRunOptions(_session);
+            OperatorEditorTrialSnapshot snapshot = await _trialService
+                .RunDraftTrialAsync(flow, session.NodeId, draftNode, options, cancellationToken)
+                .ConfigureAwait(true);
+            if (snapshot == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                StudioDebugRunResult runResult = snapshot.RunResult;
+                IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> ports =
+                    runResult != null && runResult.RawOutputs != null ? runResult.RawOutputs.PortValues : null;
+                if (TryExtractUpstreamPose(ports, flow, draftNode, session.NodeId, out pose))
+                {
+                    return pose;
+                }
+
+                return null;
+            }
+            finally
+            {
+                snapshot.Dispose();
+            }
+        }
+
+        private void SetOverlayRenderOptions(CanvasOverlayRenderOptions options)
+        {
+            CanvasOverlayRenderOptions next = options ?? CanvasOverlayRenderOptions.Default;
+            if (next.Equals(_overlayRenderOptions))
+            {
+                return;
+            }
+
+            _overlayRenderOptions = next;
+            OnPropertyChanged(nameof(OverlayRenderOptions));
+        }
+
+        private void SetActiveRoiShape(RoiShape shape)
+        {
+            if (ReferenceEquals(_activeRoiShape, shape))
+            {
+                return;
+            }
+
+            _activeRoiShape = shape;
+            OnPropertyChanged(nameof(ActiveRoiShape));
+        }
+
+        private void SetActiveCircleCaliper(CircleCaliperHandleModel caliper)
+        {
+            if (Equals(_activeCircleCaliper, caliper))
+            {
+                return;
+            }
+
+            _activeCircleCaliper = caliper;
+            OnPropertyChanged(nameof(ActiveCircleCaliper));
+        }
+
+        private void SyncCanvasEditingStateFromSession(OperatorEditorSession session)
+        {
+            IStudioOperatorEditor editor = session != null ? session.Editor : null;
+            var roiEditor = editor as CreateRoiOperatorEditorViewModel;
+            if (roiEditor != null)
+            {
+                RoiShape shape = null;
+                try
+                {
+                    shape = roiEditor.BuildCurrentRoiShape();
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    System.Diagnostics.Trace.TraceWarning("读取 CreateROI 草稿几何推送到画布失败：{0}", ex.Message);
+                }
+
+                SetActiveCircleCaliper(null);
+                SetActiveRoiShape(shape);
+                return;
+            }
+
+            var circleEditor = editor as MeasureCircleOperatorEditorViewModel;
+            if (circleEditor != null)
+            {
+                SetActiveRoiShape(null);
+                if (_activeCircleCaliper == null)
+                {
+                    CircleCaliperGeometryDto geometry = null;
+                    try
+                    {
+                        geometry = circleEditor.BuildCaliperGeometry();
+                    }
+                    catch (Exception ex) when (IsRecoverable(ex))
+                    {
+                        System.Diagnostics.Trace.TraceWarning("读取测圆草稿圆卡尺推送到画布失败：{0}", ex.Message);
+                    }
+
+                    SetActiveCircleCaliper(CreateCaliperHandleModel("measure-circle-caliper", geometry));
+                }
+
+                return;
+            }
+
+            SetActiveRoiShape(null);
+            SetActiveCircleCaliper(null);
+        }
+
+        private void ClearCanvasEditingState()
+        {
+            SetActiveRoiShape(null);
+            SetActiveCircleCaliper(null);
+            SetOverlayRenderOptions(CanvasOverlayRenderOptions.Default);
+        }
+
+        private void PromoteCommittedTemplateArtifacts(OperatorEditorSession session)
+        {
+            if (_stagedModelRegistrations.Count > 0)
+            {
+                foreach (KeyValuePair<string, string> pair in _stagedModelRegistrations)
+                {
+                    _pendingStagedModelMappings[pair.Key] = pair.Value;
+                }
+
+                _stagedModelRegistrations.Clear();
+            }
+
+            if (session != null)
+            {
+                IReadOnlyList<string> pendingPaths = session.PendingModelInvalidationPaths;
+                for (int i = 0; i < pendingPaths.Count; i++)
+                {
+                    string relativePath = pendingPaths[i];
+                    if (string.IsNullOrWhiteSpace(relativePath))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        AddUniqueOrdinalIgnoreCase(_pendingModelInvalidationPaths,
+                            MatchingTemplateStagingStore.NormalizeTargetRelativePath(relativePath));
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning("忽略非法的待失效模型相对路径：{0}", ex.Message);
+                    }
+                }
+            }
+        }
+
+        private void DiscardTentativeStagedRegistrations()
+        {
+            if (_stagedModelRegistrations.Count == 0)
+            {
+                return;
+            }
+
+            var snapshot = new List<string>(_stagedModelRegistrations.Values);
+            _stagedModelRegistrations.Clear();
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                DeleteStagedFileUnderCurrentRoot(snapshot[i]);
+            }
+        }
+
+        private void DiscardPendingStagingArtifacts()
+        {
+            DiscardTentativeStagedRegistrations();
+            if (_pendingStagedModelMappings.Count > 0)
+            {
+                var snapshot = new List<string>(_pendingStagedModelMappings.Values);
+                _pendingStagedModelMappings.Clear();
+                for (int i = 0; i < snapshot.Count; i++)
+                {
+                    DeleteStagedFileUnderCurrentRoot(snapshot[i]);
+                }
+            }
+
+            _pendingModelInvalidationPaths.Clear();
+        }
+
+        private void DeleteStagedFileUnderCurrentRoot(string stagedFilePath)
+        {
+            if (string.IsNullOrWhiteSpace(stagedFilePath))
+            {
+                return;
+            }
+
+            string root = _session != null ? _session.ResourceRoot : null;
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return;
+            }
+
+            try
+            {
+                var store = new MatchingTemplateStagingStore(root);
+                store.DeleteStagedFile(stagedFilePath);
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("清理隔离暂存模型文件失败：{0}", ex.Message);
+            }
+        }
+
+        private IReadOnlyList<string> CommitPendingTemplateModelsBeforeSave()
+        {
+            var invalidationPaths = new List<string>();
+            string root = _session != null ? _session.ResourceRoot : null;
+            MatchingTemplateStagingStore store = null;
+            if (_pendingStagedModelMappings.Count > 0)
+            {
+                if (string.IsNullOrWhiteSpace(root))
+                {
+                    throw new InvalidOperationException("当前工程缺少资源根目录，无法提交模板暂存模型。");
+                }
+
+                store = new MatchingTemplateStagingStore(root);
+                var mappings = new List<StagedModelMapping>();
+                foreach (KeyValuePair<string, string> pair in _pendingStagedModelMappings)
+                {
+                    mappings.Add(new StagedModelMapping(pair.Value, pair.Key));
+                }
+
+                IReadOnlyList<string> committed = store.CommitStagedModels(mappings);
+                for (int i = 0; i < committed.Count; i++)
+                {
+                    AddUniqueOrdinalIgnoreCase(invalidationPaths, committed[i]);
+                }
+            }
+
+            if (_pendingModelInvalidationPaths.Count > 0 && !string.IsNullOrWhiteSpace(root))
+            {
+                if (store == null)
+                {
+                    store = new MatchingTemplateStagingStore(root);
+                }
+
+                for (int i = 0; i < _pendingModelInvalidationPaths.Count; i++)
+                {
+                    string relativePath = _pendingModelInvalidationPaths[i];
+                    try
+                    {
+                        AddUniqueOrdinalIgnoreCase(invalidationPaths, store.ResolveTargetFullPath(relativePath));
+                    }
+                    catch (Exception ex) when (IsRecoverable(ex))
+                    {
+                        System.Diagnostics.Trace.TraceWarning("解析待失效模型最终路径失败（{0}）：{1}", relativePath, ex.Message);
+                    }
+                }
+            }
+
+            return invalidationPaths;
+        }
+
+        private void CompletePendingTemplateSaveAfterSuccess(IReadOnlyList<string> invalidationPaths)
+        {
+            if (invalidationPaths == null || invalidationPaths.Count == 0)
+            {
+                _pendingStagedModelMappings.Clear();
+                _pendingModelInvalidationPaths.Clear();
+                return;
+            }
+
+            for (int i = 0; i < invalidationPaths.Count; i++)
+            {
+                string fullPath = invalidationPaths[i];
+                InvalidateSessionModelCache(_debugSession, fullPath);
+                InvalidateSessionModelCache(_trialDebugSession, fullPath);
+            }
+
+            if (_pendingStagedModelMappings.Count > 0)
+            {
+                var stagedFiles = new List<string>(_pendingStagedModelMappings.Values);
+                for (int i = 0; i < stagedFiles.Count; i++)
+                {
+                    DeleteStagedFileUnderCurrentRoot(stagedFiles[i]);
+                }
+            }
+
+            _pendingStagedModelMappings.Clear();
+            _pendingModelInvalidationPaths.Clear();
+        }
+
+        private static void InvalidateSessionModelCache(IStudioDebugSession session, string fullPath)
+        {
+            if (session == null || string.IsNullOrWhiteSpace(fullPath))
+            {
+                return;
+            }
+
+            try
+            {
+                session.InvalidateModelCache(fullPath);
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException || ex is StackOverflowException || ex is AccessViolationException))
+            {
+                System.Diagnostics.Trace.TraceWarning("保存后刷新模型缓存失败（{0}）：{1}", fullPath, ex.Message);
+            }
+        }
+
+        private ProjectFlow<JObject> ResolveActiveEditorFlow(string flowName)
+        {
+            if (_selectedFlow != null && string.Equals(_selectedFlow.Name, flowName ?? string.Empty, StringComparison.Ordinal))
+            {
+                return _selectedFlow.Flow;
+            }
+
+            if (_session != null && _session.Document != null && _session.Document.Flows != null)
+            {
+                for (int i = 0; i < _session.Document.Flows.Count; i++)
+                {
+                    ProjectFlow<JObject> flow = _session.Document.Flows[i];
+                    if (flow != null && string.Equals(flow.Name, flowName ?? string.Empty, StringComparison.Ordinal))
+                    {
+                        return flow;
+                    }
+                }
+            }
+
+            return _selectedFlow != null ? _selectedFlow.Flow : null;
+        }
+
+        private static bool TryExtractUpstreamPose(
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> portValues,
+            ProjectFlow<JObject> flow,
+            ProjectNode draftNode,
+            string targetNodeId,
+            out ImagePosePx pose)
+        {
+            pose = default(ImagePosePx);
+            if (portValues == null || portValues.Count == 0)
+            {
+                return false;
+            }
+
+            string coordLink = ReadStringParameter(draftNode, new[] { "mCoordName", "coord", "coordName" });
+            string linkNode;
+            string linkPort;
+            if (PlatformFlowHelpers.TrySplitLink(coordLink, out linkNode, out linkPort)
+                && TryReadPoseFromNodePorts(portValues, linkNode, linkPort, out pose))
+            {
+                return true;
+            }
+
+            List<string> upstreamKeys = CollectUpstreamNodeKeys(flow, targetNodeId);
+            for (int i = upstreamKeys.Count - 1; i >= 0; i--)
+            {
+                if (TryReadPoseFromNodePorts(portValues, upstreamKeys[i], null, out pose))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryReadPoseFromNodePorts(
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> portValues,
+            string nodeKey,
+            string preferredPort,
+            out ImagePosePx pose)
+        {
+            pose = default(ImagePosePx);
+            if (string.IsNullOrEmpty(nodeKey) || portValues == null)
+            {
+                return false;
+            }
+
+            IReadOnlyDictionary<string, object> ports;
+            if (!portValues.TryGetValue(nodeKey, out ports) || ports == null)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(preferredPort))
+            {
+                object direct;
+                if (ports.TryGetValue(preferredPort, out direct) && direct is ImagePosePx)
+                {
+                    pose = (ImagePosePx)direct;
+                    return true;
+                }
+            }
+
+            object coord;
+            if (ports.TryGetValue(PlatformFlowPorts.Coord, out coord) && coord is ImagePosePx)
+            {
+                pose = (ImagePosePx)coord;
+                return true;
+            }
+
+            object xValue;
+            object yValue;
+            object phiValue;
+            if (ports.TryGetValue(PlatformFlowPorts.X, out xValue)
+                && ports.TryGetValue(PlatformFlowPorts.Y, out yValue)
+                && ports.TryGetValue(PlatformFlowPorts.Phi, out phiValue)
+                && TryConvertDouble(xValue, out double x)
+                && TryConvertDouble(yValue, out double y)
+                && TryConvertDouble(phiValue, out double phi))
+            {
+                pose = new ImagePosePx(y, x, phi);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static List<string> CollectUpstreamNodeKeys(ProjectFlow<JObject> flow, string targetNodeId)
+        {
+            var keys = new List<string>();
+            if (flow == null || flow.Nodes == null)
+            {
+                return keys;
+            }
+
+            IReadOnlyList<ProjectNode> nodes = FlowNodeIdentity.WalkNodes(flow.Nodes);
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                ProjectNode node = nodes[i];
+                if (node == null)
+                {
+                    continue;
+                }
+
+                string key = FlowNodeIdentity.GetRuntimeKey(node);
+                if (string.Equals(key, targetNodeId, StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                if (!string.IsNullOrEmpty(key))
+                {
+                    keys.Add(key);
+                }
+            }
+
+            return keys;
+        }
+
+        private static string ReadStringParameter(ProjectNode node, string[] keys)
+        {
+            JObject parameters = node != null ? node.Parameters : null;
+            if (parameters == null || keys == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < keys.Length; i++)
+            {
+                JToken token;
+                if (parameters.TryGetValue(keys[i], out token) && token != null && token.Type == JTokenType.String)
+                {
+                    return (string)token;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool TryConvertDouble(object value, out double result)
+        {
+            result = 0.0;
+            if (value == null)
+            {
+                return false;
+            }
+
+            if (value is double)
+            {
+                result = (double)value;
+            }
+            else if (value is float)
+            {
+                result = (float)value;
+            }
+            else if (value is decimal)
+            {
+                result = (double)(decimal)value;
+            }
+            else if (value is int || value is long || value is short || value is byte)
+            {
+                result = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                return false;
+            }
+
+            return IsFinite(result);
+        }
+
+        private static void ApplyLayerVisibility(
+            JObject layers,
+            string key,
+            OverlayLayer layer,
+            Dictionary<OverlayLayer, bool> visibility)
+        {
+            if (layers == null || visibility == null)
+            {
+                return;
+            }
+
+            JToken token;
+            if (layers.TryGetValue(key, out token) && token != null && token.Type == JTokenType.Boolean)
+            {
+                visibility[layer] = (bool)token;
+            }
+        }
+
+        private static string ReadOptionalString(JObject obj, string key)
+        {
+            JToken token;
+            if (obj != null && obj.TryGetValue(key, out token) && token != null && token.Type == JTokenType.String)
+            {
+                string text = ((string)token).Trim();
+                return text.Length > 0 ? text : null;
+            }
+
+            return null;
+        }
+
+        private static double? ReadOptionalPositiveDouble(JObject obj, string key)
+        {
+            JToken token;
+            if (obj != null && obj.TryGetValue(key, out token) && token != null
+                && (token.Type == JTokenType.Float || token.Type == JTokenType.Integer))
+            {
+                double value = (double)token;
+                return IsFinite(value) && value > 0.0 ? (double?)value : null;
+            }
+
+            return null;
+        }
+
+        private static CanvasOverlayRenderOptions BuildOverlayRenderOptions(
+            IReadOnlyDictionary<OverlayLayer, bool> visibility,
+            string okColorHex,
+            string ngColorHex,
+            double? lineWidthPx,
+            double? fontSizePt)
+        {
+            Dictionary<OverlayLayer, OverlayLayerStyleOverride> styles = null;
+            if ((lineWidthPx.HasValue && lineWidthPx.Value > 0.0) || (fontSizePt.HasValue && fontSizePt.Value > 0.0))
+            {
+                styles = new Dictionary<OverlayLayer, OverlayLayerStyleOverride>();
+                var style = new OverlayLayerStyleOverride(null, lineWidthPx, fontSizePt);
+                styles[OverlayLayer.SearchRoi] = style;
+                styles[OverlayLayer.Caliper] = style;
+                styles[OverlayLayer.FeaturePoint] = style;
+                styles[OverlayLayer.ResultContour] = style;
+                styles[OverlayLayer.ReferenceDatum] = style;
+                styles[OverlayLayer.Annotation] = style;
+            }
+
+            return new CanvasOverlayRenderOptions(visibility, styles, okColorHex, ngColorHex);
+        }
+
+        private static CircleCaliperHandleModel CreateCaliperHandleModel(string id, CircleCaliperGeometryDto geometry)
+        {
+            if (geometry == null || !geometry.IsFinite)
+            {
+                return null;
+            }
+
+            if (geometry.RadiusPx <= 0.0 || geometry.HalfLength1Px <= 0.0 || geometry.HalfLength2Px <= 0.0)
+            {
+                return null;
+            }
+
+            int caliperCount = 0;
+            double sweep = Math.Abs(geometry.EndPhiRad - geometry.StartPhiRad);
+            if (geometry.CaliperSpacingPx > 0.0 && sweep > 0.0 && geometry.RadiusPx > 0.0)
+            {
+                double arcLength = sweep * geometry.RadiusPx;
+                double estimated = Math.Round(arcLength / geometry.CaliperSpacingPx, MidpointRounding.AwayFromZero);
+                caliperCount = (int)Math.Max(1.0, Math.Min(360.0, estimated));
+            }
+
+            return new CircleCaliperHandleModel(
+                id,
+                geometry.CenterYPx,
+                geometry.CenterXPx,
+                geometry.RadiusPx,
+                geometry.HalfLength1Px,
+                geometry.HalfLength2Px,
+                geometry.StartPhiRad,
+                geometry.EndPhiRad,
+                caliperCount);
+        }
+
+        private static void AddUniqueOrdinalIgnoreCase(List<string> list, string value)
+        {
+            if (list == null || string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i], value, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+
+            list.Add(value);
+        }
+
+        #endregion
+
         #region 参数编辑器浮窗（B-2.0 事务宿主 + 旧只读预览数据兼容）
 
         /// <summary>当前活跃的二级算子编辑器宿主视图模型（供 OperatorEditorHostControl 绑定）；未打开时为 null。</summary>
@@ -1450,6 +2343,16 @@ namespace Veyora.Studio.Wpf.ViewModels
             _isDisposed = true;
             try
             {
+                // 关闭/放弃工程时清理未落盘的隔离暂存模型与待失效队列。
+                DiscardPendingStagingArtifacts();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning("清理未落盘模板暂存失败：{0}", ex.Message);
+            }
+
+            try
+            {
                 CancellationTokenSource cts = _projectIoCts;
                 if (cts != null)
                 {
@@ -1577,8 +2480,10 @@ namespace Veyora.Studio.Wpf.ViewModels
 
             try
             {
+                IReadOnlyList<string> invalidationPaths = CommitPendingTemplateModelsBeforeSave();
                 StudioProjectSessionData saved = _gateway.Save(_session, targetPath);
                 _session = saved;
+                CompletePendingTemplateSaveAfterSuccess(invalidationPaths);
                 RefreshDirtyState();
                 RaiseSessionStateProperties();
                 StatusMessage = "已保存：" + saved.NativePath;
@@ -1670,6 +2575,8 @@ namespace Veyora.Studio.Wpf.ViewModels
             {
                 try
                 {
+                    ct.ThrowIfCancellationRequested();
+                    IReadOnlyList<string> invalidationPaths = CommitPendingTemplateModelsBeforeSave();
                     StudioProjectSessionData saved = _asyncGateway != null
                         ? await _asyncGateway.SaveAsync(sessionForSave, targetPath, ct)
                         : await Task.Run(() => { ct.ThrowIfCancellationRequested(); return _gateway.Save(sessionForSave, targetPath); }, ct);
@@ -1679,6 +2586,7 @@ namespace Veyora.Studio.Wpf.ViewModels
                     }
 
                     _session = saved;
+                    CompletePendingTemplateSaveAfterSuccess(invalidationPaths);
                     RefreshDirtyState();
                     RaiseSessionStateProperties();
                     StatusMessage = "已保存：" + saved.NativePath;
@@ -1833,6 +2741,8 @@ namespace Veyora.Studio.Wpf.ViewModels
                 TryCloseActiveEditorSync("切换工程");
             }
 
+            // 工程切换/放弃旧工程时清理其未落盘的隔离暂存模型与待失效队列。
+            DiscardPendingStagingArtifacts();
             ResetRuntimeForContextChange();
             _runHistoryStore.ResetForProject(ResolveProjectHistoryKey(data));
             RebuildRunHistory();
@@ -2447,6 +3357,8 @@ namespace Veyora.Studio.Wpf.ViewModels
         private void CloseParameterPopupInternal()
         {
             DetachEditorHost();
+            ClearCanvasEditingState();
+            DiscardTentativeStagedRegistrations();
             bool wasVisible = _isParameterPopupVisible;
             _isParameterPopupVisible = false;
             _parameterPopupNode = null;
@@ -2608,6 +3520,7 @@ namespace Veyora.Studio.Wpf.ViewModels
             BuildEditorHost(session);
             RebuildParameterPopupContent(node);
             _isParameterPopupVisible = true;
+            SyncCanvasEditingStateFromSession(session);
             RaiseParameterPopupProperties();
             string modeText = session.IsReadOnly
                 ? "只读"
@@ -2655,6 +3568,11 @@ namespace Veyora.Studio.Wpf.ViewModels
             {
                 return;
             }
+
+            // 二级「确定」成功提交草稿后立即收集待落盘模板暂存映射与待失效模型路径（在随后关闭编辑器释放暂存会话之前）。
+            OperatorEditorSession committedSession = _editorHost.Session
+                ?? (_editorCoordinator != null ? _editorCoordinator.ActiveSession : null);
+            PromoteCommittedTemplateArtifacts(committedSession);
 
             FlowNodeViewModel node = _parameterPopupNode;
             if (node != null)
@@ -4203,6 +5121,8 @@ namespace Veyora.Studio.Wpf.ViewModels
             _hasRunResult = true;
             _runElapsedText = FormatElapsedMs(result.TotalElapsedMs);
             _lastRunBusGuardCount = result.RemainingBusGuardCount;
+            _lastRawRunOutputs = result.RawOutputs;
+            _lastRawRunOutputsFlowName = result.FlowName ?? string.Empty;
             _firstIssueBannerText = BuildFirstIssueBannerText(result.FirstIssue, result.OverallState);
 
             ApplyNodeSnapshots(flowTab, result.NodeSnapshots, result.FirstIssue);
@@ -4595,6 +5515,8 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         private void ResetRunPresentationState()
         {
+            _lastRawRunOutputs = null;
+            _lastRawRunOutputsFlowName = string.Empty;
             _lastNodeSnapshots = null;
             _firstIssue = null;
             _lastRunOverallState = StudioNodeRunState.NotRun;

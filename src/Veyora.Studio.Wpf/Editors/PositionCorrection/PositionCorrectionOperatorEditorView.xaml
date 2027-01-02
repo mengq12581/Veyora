@@ -1,0 +1,360 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.PositionCorrection.PositionCorrectionOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             SnapsToDevicePixels="True"
+             ClipToBounds="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Generic.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="PcSectionTitleStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Accent2}" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="PcHintTextStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+
+      <Style x:Key="PcCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FF1B2128" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8,10,10" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="PcInlineLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="PcReadOnlyValueStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <!-- ==================== 页签 1：基本参数（输入图像、位姿选源、单位明示、基准参考位姿） ==================== -->
+    <StackPanel x:Name="BasicPanel" Margin="12,8,12,14">
+      <TextBlock Text="输入图像与位姿来源" Style="{StaticResource PcSectionTitleStyle}" />
+
+      <controls:ParameterFieldRow Label="输入图像链接"
+                                  FieldKey="mImages"
+                                  IsRequired="{Binding IsImageLinkRequired}"
+                                  HasError="{Binding ImageHasError}"
+                                  ValidationMessage="{Binding ImageErrorMessage}"
+                                  Margin="0,0,0,8">
+        <controls:DataLinkPickerBox x:Name="ImageLinkBox"
+                                    SelectedExpression="{Binding ImageLink, Mode=TwoWay}"
+                                    Candidates="{Binding ImageCandidates}"
+                                    ExpectedKinds="{Binding ExpectedImageKinds}"
+                                    IsReadOnly="{Binding IsReadOnly}"
+                                    DialogTitle="选择位置修正输入图像链接" />
+      </controls:ParameterFieldRow>
+
+      <CheckBox x:Name="UseCoordCheckBox"
+                Content="使用上游位姿链接（mUseCoord；关闭则使用下方独立 X / Y / Phi 数值输入）"
+                IsChecked="{Binding UseCoord, Mode=TwoWay}"
+                IsEnabled="{Binding CanEdit}"
+                Foreground="{StaticResource Studio.Brush.Text}"
+                FontSize="11.5"
+                Margin="0,2,0,8" />
+
+      <StackPanel Visibility="{Binding IsCoordSourceVisible, Converter={StaticResource BoolToVisibility}}">
+        <controls:ParameterFieldRow Label="位姿链接（mCoordName）"
+                                    FieldKey="mCoordName"
+                                    IsRequired="True"
+                                    HasError="{Binding CoordHasError}"
+                                    ValidationMessage="{Binding CoordErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:DataLinkPickerBox x:Name="CoordLinkBox"
+                                      SelectedExpression="{Binding CoordLink, Mode=TwoWay}"
+                                      Candidates="{Binding CoordCandidates}"
+                                      ExpectedKinds="{Binding ExpectedPoseKinds}"
+                                      IsReadOnly="{Binding IsReadOnly}"
+                                      DialogTitle="选择上游位姿链接（Pose）" />
+        </controls:ParameterFieldRow>
+      </StackPanel>
+
+      <StackPanel Visibility="{Binding IsPositionSourceVisible, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="独立位置输入（mUseCoord=false 时生效；X / Y 单位 px）" Style="{StaticResource PcHintTextStyle}" />
+
+        <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="140" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="X 坐标（mPositionX）" Style="{StaticResource PcInlineLabelStyle}" Margin="0,4,10,0" VerticalAlignment="Top" />
+          <controls:ParameterValueEditorControl x:Name="PositionXEditor"
+                                                 Grid.Column="1"
+                                                 Mode="{Binding PositionXMode, Mode=TwoWay}"
+                                                 LiteralText="{Binding PositionXLiteralText, Mode=TwoWay}"
+                                                 LinkExpression="{Binding PositionXLinkExpression, Mode=TwoWay}"
+                                                 UnitText="px"
+                                                 Candidates="{Binding PositionXCandidates}"
+                                                 ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                 IsReadOnly="{Binding IsReadOnly}"
+                                                 HasValidationError="{Binding PositionXHasError}"
+                                                 ValidationMessage="{Binding PositionXErrorMessage}" />
+        </Grid>
+
+        <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="140" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="Y 坐标（mPositionY）" Style="{StaticResource PcInlineLabelStyle}" Margin="0,4,10,0" VerticalAlignment="Top" />
+          <controls:ParameterValueEditorControl x:Name="PositionYEditor"
+                                                 Grid.Column="1"
+                                                 Mode="{Binding PositionYMode, Mode=TwoWay}"
+                                                 LiteralText="{Binding PositionYLiteralText, Mode=TwoWay}"
+                                                 LinkExpression="{Binding PositionYLinkExpression, Mode=TwoWay}"
+                                                 UnitText="px"
+                                                 Candidates="{Binding PositionYCandidates}"
+                                                 ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                 IsReadOnly="{Binding IsReadOnly}"
+                                                 HasValidationError="{Binding PositionYHasError}"
+                                                 ValidationMessage="{Binding PositionYErrorMessage}" />
+        </Grid>
+
+        <Grid Margin="0,0,0,6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="140" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Margin="0,4,10,0">
+            <TextBlock Text="Phi 角度（mPositionPhi）" Style="{StaticResource PcInlineLabelStyle}" />
+          </StackPanel>
+          <controls:ParameterValueEditorControl x:Name="PositionPhiEditor"
+                                                 Grid.Column="1"
+                                                 Mode="{Binding PositionPhiMode, Mode=TwoWay}"
+                                                 LiteralText="{Binding PositionPhiLiteralText, Mode=TwoWay}"
+                                                 LinkExpression="{Binding PositionPhiLinkExpression, Mode=TwoWay}"
+                                                 UnitText="{Binding PositionPhiUnit}"
+                                                 Candidates="{Binding PositionPhiCandidates}"
+                                                 ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                 IsReadOnly="{Binding IsReadOnly}"
+                                                 HasValidationError="{Binding PositionPhiHasError}"
+                                                 ValidationMessage="{Binding PositionPhiErrorMessage}" />
+        </Grid>
+      </StackPanel>
+
+      <CheckBox x:Name="AngleInDegreesCheckBox"
+                Content="独立角度输入使用度（mAngleInDegrees=true→deg；false→rad）"
+                IsChecked="{Binding AngleInDegrees, Mode=TwoWay}"
+                IsEnabled="{Binding CanEdit}"
+                Foreground="{StaticResource Studio.Brush.Text}"
+                FontSize="11.5"
+                Margin="0,2,0,4" />
+
+      <TextBlock x:Name="PositionPhiUnitHintText"
+                 Text="{Binding PositionPhiUnitHint}"
+                 Style="{StaticResource PcHintTextStyle}" />
+
+      <Border x:Name="ReferenceCard" Style="{StaticResource PcCardStyle}">
+        <StackPanel>
+          <DockPanel LastChildFill="False" Margin="0,0,0,4">
+            <TextBlock DockPanel.Dock="Left"
+                       Text="基准参考位姿（mReference）"
+                       Style="{StaticResource PcSectionTitleStyle}"
+                       Margin="0" />
+            <Border DockPanel.Dock="Right"
+                    Background="{StaticResource Studio.Brush.TagBg}"
+                    BorderBrush="{StaticResource Studio.Brush.Line}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="6,1">
+              <TextBlock x:Name="ReferenceStatusTextBlock"
+                         Text="{Binding ReferenceStatusText}"
+                         FontSize="10"
+                         Foreground="{StaticResource Studio.Brush.Text2}" />
+            </Border>
+          </DockPanel>
+
+          <TextBlock Text="X / Y 单位 px；Phi 单位恒为 rad（弧度），不随 mAngleInDegrees 开关变化。"
+                     Style="{StaticResource PcHintTextStyle}" />
+
+          <controls:ParameterFieldRow Label="基准参考位姿"
+                                      FieldKey="mReference"
+                                      IsRequired="True"
+                                      HasError="{Binding ReferenceHasError}"
+                                      ValidationMessage="{Binding ReferenceErrorMessage}"
+                                      Margin="0,0,0,6">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="30" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="44" />
+              </Grid.ColumnDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="X" Style="{StaticResource PcInlineLabelStyle}" />
+              <TextBox x:Name="ReferenceXBox"
+                       Grid.Row="0"
+                       Grid.Column="1"
+                       Text="{Binding ReferenceXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding CanEdit}"
+                       Margin="0,0,4,4" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="px" Style="{StaticResource PcInlineLabelStyle}" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Y" Style="{StaticResource PcInlineLabelStyle}" />
+              <TextBox x:Name="ReferenceYBox"
+                       Grid.Row="1"
+                       Grid.Column="1"
+                       Text="{Binding ReferenceYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding CanEdit}"
+                       Margin="0,0,4,4" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="px" Style="{StaticResource PcInlineLabelStyle}" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Phi" Style="{StaticResource PcInlineLabelStyle}" />
+              <TextBox x:Name="ReferencePhiBox"
+                       Grid.Row="2"
+                       Grid.Column="1"
+                       Text="{Binding ReferencePhiRadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding CanEdit}"
+                       Margin="0,0,4,0" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="rad" Style="{StaticResource PcInlineLabelStyle}" />
+            </Grid>
+          </controls:ParameterFieldRow>
+
+          <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="CreateReferenceButton"
+                    Grid.Column="0"
+                    Content="从当前上游位姿创建基准"
+                    Style="{StaticResource OperatorEditor.ButtonStyle}"
+                    Command="{Binding CreateReferenceFromUpstreamCommand}" />
+            <TextBlock x:Name="CaptureStatusTextBlock"
+                       Grid.Column="1"
+                       Text="{Binding CaptureStatusText}"
+                       Visibility="{Binding HasCaptureStatus, Converter={StaticResource BoolToVisibility}}"
+                       FontSize="10.5"
+                       Foreground="{StaticResource Studio.Brush.Text2}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"
+                       Margin="10,0,0,0" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- ==================== 页签 2：偏移限幅与修正图像选项 + 试算偏移输出摘要 ==================== -->
+    <StackPanel x:Name="LimitsPanel" Margin="12,8,12,14" Visibility="Collapsed">
+      <TextBlock Text="修正图像与偏移限幅" Style="{StaticResource PcSectionTitleStyle}" />
+
+      <CheckBox x:Name="CorrectImageCheckBox"
+                Content="输出仿射修正后的等尺寸图像（mCorrectImage）"
+                IsChecked="{Binding CorrectImage, Mode=TwoWay}"
+                IsEnabled="{Binding CanEdit}"
+                Foreground="{StaticResource Studio.Brush.Text}"
+                FontSize="11.5"
+                Margin="0,2,0,10" />
+
+      <controls:ParameterFieldRow Label="最大 X 偏移"
+                                  FieldKey="mMaxOffsetX"
+                                  UnitText="px"
+                                  HasError="{Binding MaxOffsetXHasError}"
+                                  ValidationMessage="{Binding MaxOffsetXErrorMessage}"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="MaxOffsetXBox"
+                 Text="{Binding MaxOffsetXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <controls:ParameterFieldRow Label="最大 Y 偏移"
+                                  FieldKey="mMaxOffsetY"
+                                  UnitText="px"
+                                  HasError="{Binding MaxOffsetYHasError}"
+                                  ValidationMessage="{Binding MaxOffsetYErrorMessage}"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="MaxOffsetYBox"
+                 Text="{Binding MaxOffsetYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <controls:ParameterFieldRow Label="最大角度偏移"
+                                  FieldKey="mMaxOffsetPhi"
+                                  UnitText="deg"
+                                  HasError="{Binding MaxOffsetPhiHasError}"
+                                  ValidationMessage="{Binding MaxOffsetPhiErrorMessage}"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="MaxOffsetPhiBox"
+                 Text="{Binding MaxOffsetPhiText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <TextBlock Text="限幅值不小于 0，0 表示不限制；角度偏移限幅 mMaxOffsetPhi 与输出 OffsetPhi 单位恒为 deg（度），不随 mAngleInDegrees 开关变化。"
+                 Style="{StaticResource PcHintTextStyle}" />
+
+      <Border x:Name="TrialSummaryCard" Style="{StaticResource PcCardStyle}">
+        <StackPanel>
+          <DockPanel LastChildFill="False" Margin="0,0,0,6">
+            <TextBlock DockPanel.Dock="Left"
+                       Text="试算偏移输出摘要（只读）"
+                       Style="{StaticResource PcSectionTitleStyle}"
+                       Margin="0" />
+            <TextBlock DockPanel.Dock="Right"
+                       Text="{Binding TrialStatusText}"
+                       FontSize="10.5"
+                       Foreground="{StaticResource Studio.Brush.Text2}"
+                       VerticalAlignment="Center" />
+          </DockPanel>
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="132" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="52" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="OffsetX（X 偏移）" Style="{StaticResource PcInlineLabelStyle}" Margin="0,0,0,4" />
+            <TextBlock x:Name="OffsetXTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding OffsetXText}" Style="{StaticResource PcReadOnlyValueStyle}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="px" Style="{StaticResource PcInlineLabelStyle}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="OffsetY（Y 偏移）" Style="{StaticResource PcInlineLabelStyle}" Margin="0,0,0,4" />
+            <TextBlock x:Name="OffsetYTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding OffsetYText}" Style="{StaticResource PcReadOnlyValueStyle}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="px" Style="{StaticResource PcInlineLabelStyle}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="OffsetPhi（角度偏移）" Style="{StaticResource PcInlineLabelStyle}" />
+            <TextBlock x:Name="OffsetPhiTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding OffsetPhiText}" Style="{StaticResource PcReadOnlyValueStyle}" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="deg" Style="{StaticResource PcInlineLabelStyle}" />
+          </Grid>
+          <TextBlock Text="{Binding TrialElapsedText}"
+                     FontFamily="Consolas"
+                     FontSize="10"
+                     Foreground="{StaticResource Studio.Brush.Text3}"
+                     Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

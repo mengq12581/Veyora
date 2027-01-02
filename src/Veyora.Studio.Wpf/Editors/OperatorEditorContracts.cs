@@ -150,7 +150,8 @@ namespace Veyora.Studio.Wpf.Editors
             ProjectNode draftNode,
             VisionToolDescriptor descriptor,
             Action notifyDraftMutated,
-            Func<string, int, IReadOnlyList<object>> resolveLinkCandidates)
+            Func<string, int, IReadOnlyList<object>> resolveLinkCandidates,
+            Action<Action<ProjectNode>, string> applySubDraft = null)
         {
             if (draftNode == null)
             {
@@ -168,6 +169,7 @@ namespace Veyora.Studio.Wpf.Editors
             Descriptor = descriptor;
             NotifyDraftMutated = notifyDraftMutated ?? NoOpNotify;
             ResolveLinkCandidates = resolveLinkCandidates;
+            ApplySubDraft = applySubDraft;
         }
 
         /// <summary>所属流程名。</summary>
@@ -207,6 +209,13 @@ namespace Veyora.Studio.Wpf.Editors
         public Func<string, int, IReadOnlyList<object>> ResolveLinkCandidates { get; }
 
         /// <summary>
+        /// TBD-07 三级子草稿提交委托：(applyToDraft, pendingModelPathToInvalidate) =&gt;
+        /// 由 <c>OperatorEditorSession</c> 自动绑定到会话自身的 <c>ApplySubDraft</c>（登记待失效模型路径并刷新脏状态）；
+        /// 未通过会话构造时为 null，编辑器需自行判空降级。
+        /// </summary>
+        public Action<Action<ProjectNode>, string> ApplySubDraft { get; }
+
+        /// <summary>
         /// 构造仅替换只读标记的上下文副本（共享同一草稿实例与委托），供无工厂降级时生成一致的只读上下文。
         /// </summary>
         public OperatorEditorContext WithReadOnly(bool isReadOnly, string readOnlyReason)
@@ -228,7 +237,8 @@ namespace Veyora.Studio.Wpf.Editors
                 DraftNode,
                 Descriptor,
                 NotifyDraftMutated,
-                ResolveLinkCandidates);
+                ResolveLinkCandidates,
+                ApplySubDraft);
         }
     }
 

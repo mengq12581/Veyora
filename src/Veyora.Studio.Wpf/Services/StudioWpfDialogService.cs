@@ -1,6 +1,9 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
+using System.Windows.Interop;
 
 using Microsoft.Win32;
 
@@ -152,6 +155,157 @@ namespace Veyora.Studio.Wpf.Services
             AttachOwner(dialog);
             return dialog.ShowDialog() == true;
         }
+
+        /// <inheritdoc />
+        public string ShowOpenImageFileDialog(string initialDirectory)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "选择图像文件",
+                Filter = "图像文件 (*.png;*.bmp;*.jpg;*.jpeg;*.tif;*.tiff;*.gif)|*.png;*.bmp;*.jpg;*.jpeg;*.tif;*.tiff;*.gif|所有文件 (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+            ApplyInitialDirectory(dialog, initialDirectory);
+            return ShowOpenFile(dialog);
+        }
+
+        /// <inheritdoc />
+        public string ShowSelectFolderDialog(string initialDirectory)
+        {
+            var browseInfo = new BrowseInfo
+            {
+                HwndOwner = ResolveOwnerHandle(),
+                DisplayName = new string('\0', 260),
+                Title = "选择图像文件夹",
+                Flags = (uint)(BrowseInfoFlags.ReturnOnlyFileSystemDirectories
+                    | BrowseInfoFlags.NewDialogStyle
+                    | BrowseInfoFlags.EditBox),
+                Callback = null,
+                CallbackParam = IntPtr.Zero,
+                ImageIndex = 0
+            };
+
+            string initialFullPath = null;
+            if (!string.IsNullOrWhiteSpace(initialDirectory))
+            {
+                try
+                {
+                    string candidate = Path.GetFullPath(initialDirectory.Trim());
+                    if (Directory.Exists(candidate))
+                    {
+                        initialFullPath = candidate;
+                    }
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException || ex is System.Security.SecurityException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("忽略非法的文件夹选择初始目录：" + ex.Message);
+                }
+            }
+
+            if (initialFullPath != null)
+            {
+                browseInfo.Callback = OnBrowseFolderCallback;
+                browseInfo.CallbackParam = Marshal.StringToHGlobalUni(initialFullPath);
+            }
+
+            IntPtr pidl = IntPtr.Zero;
+            try
+            {
+                pidl = SHBrowseForFolder(ref browseInfo);
+                if (pidl == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                var buffer = new StringBuilder(260);
+                if (!SHGetPathFromIDList(pidl, buffer))
+                {
+                    return null;
+                }
+
+                string selected = buffer.ToString();
+                return string.IsNullOrWhiteSpace(selected) ? null : selected;
+            }
+            finally
+            {
+                if (pidl != IntPtr.Zero)
+                {
+                    Marshal.FreeCoTaskMem(pidl);
+                }
+
+                if (browseInfo.CallbackParam != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(browseInfo.CallbackParam);
+                }
+            }
+        }
+
+        private IntPtr ResolveOwnerHandle()
+        {
+            Window owner = _ownerProvider();
+            if (owner == null)
+            {
+                return IntPtr.Zero;
+            }
+
+            IntPtr handle = new WindowInteropHelper(owner).Handle;
+            return handle != IntPtr.Zero ? handle : IntPtr.Zero;
+        }
+
+        private static int OnBrowseFolderCallback(IntPtr hwnd, uint message, IntPtr lParam, IntPtr lpData)
+        {
+            const uint BffmInitialized = 1;
+            const uint BffmSetSelectionW = 0x0400 + 103;
+            const int BffmSelectionPath = 1;
+            if (message == BffmInitialized && lpData != IntPtr.Zero)
+            {
+                SendMessage(hwnd, BffmSetSelectionW, new IntPtr(BffmSelectionPath), lpData);
+            }
+
+            return 0;
+        }
+
+        private const uint BifReturnOnlyFsDirs = 0x0001;
+        private const uint BifNewDialogStyle = 0x0040;
+        private const uint BifEditBox = 0x0010;
+
+        [Flags]
+        private enum BrowseInfoFlags : uint
+        {
+            ReturnOnlyFileSystemDirectories = BifReturnOnlyFsDirs,
+            NewDialogStyle = BifNewDialogStyle,
+            EditBox = BifEditBox
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int BrowseCallbackProc(IntPtr hwnd, uint message, IntPtr lParam, IntPtr lpData);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct BrowseInfo
+        {
+            public IntPtr HwndOwner;
+            public IntPtr RootPidl;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            public string DisplayName;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            public string Title;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.FunctionPtr)]
+            public BrowseCallbackProc Callback;
+            public IntPtr CallbackParam;
+            public int ImageIndex;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SHBrowseForFolder(ref BrowseInfo browseInfo);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SHGetPathFromIDList(IntPtr pidl, StringBuilder pathBuffer);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
         private void AttachOwner(Window dialog)
         {

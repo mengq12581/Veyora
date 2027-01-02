@@ -43,6 +43,7 @@ namespace Veyora.Wpf.Common.Canvas
         private readonly CanvasInteractionController _interactionController = new CanvasInteractionController();
         private readonly FrameThrottleGate _throttleGate;
         private readonly RoiOverlayController _roiController;
+        private readonly CircleCaliperController _circleCaliperController;
         private readonly BrushMaskController _brushMaskController;
         private readonly DispatcherTimer _throttleTimer;
         private readonly DispatcherTimer _resizeDebounceTimer;
@@ -71,6 +72,9 @@ namespace Veyora.Wpf.Common.Canvas
         private double _lastCursorRowPx;
         private double _lastCursorColumnPx;
         private bool _isUpdatingFrameSnapshotDpInternally;
+        private string _activeRoiHandleId;
+        private RoiHandleRole _activeRoiHandleRole = RoiHandleRole.None;
+        private IReadOnlyList<Point> _lastActiveHandlePointsDip = Array.Empty<Point>();
         private int _disposed;
 
         /// <summary>
@@ -99,10 +103,12 @@ namespace Veyora.Wpf.Common.Canvas
             HalconRuntime.EnsureInitialized();
             _throttleGate = new FrameThrottleGate(throttleIntervalMs, clockMs);
             _roiController = new RoiOverlayController();
+            _circleCaliperController = new CircleCaliperController();
             _brushMaskController = new BrushMaskController();
 
             _roiController.RoiChanged += OnControllerRoiChanged;
             _roiController.RoiSelected += OnControllerRoiSelected;
+            _circleCaliperController.CaliperChanged += OnControllerCaliperChanged;
             _brushMaskController.MaskChanged += OnControllerBrushMaskChanged;
 
             _throttleTimer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
@@ -195,6 +201,18 @@ namespace Veyora.Wpf.Common.Canvas
             typeof(BrushMaskAction),
             typeof(VisionCanvasControl),
             new PropertyMetadata(BrushMaskAction.Add, OnSceneVisualPropertyChanged));
+
+        /// <summary>
+        /// 叠加图层渲染配置依赖属性（图层显隐 + 样式覆写 + OK/NG 语义色）；变更仅触发重绘，绝不触发算法重跑或改变画布帧所有权。
+        /// </summary>
+        public static readonly DependencyProperty OverlayRenderOptionsProperty = DependencyProperty.Register(
+            nameof(OverlayRenderOptions),
+            typeof(CanvasOverlayRenderOptions),
+            typeof(VisionCanvasControl),
+            new PropertyMetadata(
+                CanvasOverlayRenderOptions.Default,
+                OnOverlayRenderOptionsPropertyChanged,
+                CoerceOverlayRenderOptions));
 
         /// <summary>卸载时是否立即终态释放（默认 false，保障 TabControl 切换保活，Window.Closed 仍自动终态释放）。</summary>
         public static readonly DependencyProperty AutoDisposeOnUnloadProperty = DependencyProperty.Register(
@@ -309,6 +327,9 @@ namespace Veyora.Wpf.Common.Canvas
         /// <summary>画布内部渲染或图像转换异常显式上报事件。</summary>
         public event EventHandler<CanvasErrorEventArgs> CanvasError;
 
+        /// <summary>圆卡尺几何因手柄拖拽或程序化更新发生变更后触发。</summary>
+        public event EventHandler<CircleCaliperChangedEventArgs> CircleCaliperChanged;
+
         #endregion
 
         #region Properties & Commands
@@ -367,6 +388,15 @@ namespace Veyora.Wpf.Common.Canvas
         {
             get => (BrushMaskAction)GetValue(BrushActionProperty);
             set => SetValue(BrushActionProperty, value);
+        }
+
+        /// <summary>
+        /// 叠加图层渲染配置快照（不可变；变更仅触发重绘，不触发算法重跑或改变画布帧所有权）。
+        /// </summary>
+        public CanvasOverlayRenderOptions OverlayRenderOptions
+        {
+            get => (CanvasOverlayRenderOptions)GetValue(OverlayRenderOptionsProperty) ?? CanvasOverlayRenderOptions.Default;
+            set => SetValue(OverlayRenderOptionsProperty, value);
         }
 
         /// <summary>是否在 <c>Unloaded</c> 时立即执行终态释放（默认 false 以支持 Tab 切换保活）。</summary>
@@ -451,6 +481,12 @@ namespace Veyora.Wpf.Common.Canvas
 
         /// <summary>内部诊断：笔刷控制器实例。</summary>
         internal BrushMaskController BrushController => _brushMaskController;
+
+        /// <summary>内部诊断：圆卡尺控制器实例。</summary>
+        internal CircleCaliperController CircleCaliperController => _circleCaliperController;
+
+        /// <summary>内部诊断：最近一次场景推送使用的活跃手柄点（单位：DIP，用于文本避让验证）。</summary>
+        internal IReadOnlyList<Point> LastActiveHandlePointsDip => _lastActiveHandlePointsDip;
 
         /// <summary>内部诊断：纯 WPF 绘制表面。</summary>
         internal CanvasDrawingSurface DrawingSurface => _drawingSurface;
@@ -700,6 +736,7 @@ namespace Veyora.Wpf.Common.Canvas
             }
 
             _roiController.ClearRois();
+            ClearActiveRoiHandle();
             PushSceneToSurface();
         }
 
@@ -709,6 +746,95 @@ namespace Veyora.Wpf.Common.Canvas
         public IReadOnlyList<RoiShape> GetRois()
         {
             return _roiController.GetRois();
+        }
+
+        /// <summary>
+        /// 仅修改单个叠加图层的显隐并触发重绘（不触发算法重跑，不改变画布帧所有权）。
+        /// </summary>
+        public void SetLayerVisibility(OverlayLayer layer, bool isVisible)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            CanvasOverlayRenderOptions current = OverlayRenderOptions;
+            if (current.IsLayerVisible(layer) == isVisible)
+            {
+                return;
+            }
+
+            OverlayRenderOptions = current.WithLayerVisibility(layer, isVisible);
+        }
+
+        /// <summary>
+        /// 仅修改单个叠加图层的样式覆写并触发重绘（传入 null 或空覆写表示清除该图层覆写）。
+        /// </summary>
+        public void SetLayerStyleOverride(OverlayLayer layer, OverlayLayerStyleOverride styleOverride)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            CanvasOverlayRenderOptions current = OverlayRenderOptions;
+            OverlayLayerStyleOverride existing = current.GetStyleOverride(layer);
+            bool incomingEmpty = styleOverride == null || styleOverride.IsEmpty;
+            if (incomingEmpty)
+            {
+                if (existing == null)
+                {
+                    return;
+                }
+            }
+            else if (styleOverride.Equals(existing))
+            {
+                return;
+            }
+
+            OverlayRenderOptions = current.WithLayerStyleOverride(layer, styleOverride);
+        }
+
+        /// <summary>
+        /// 程序化设置或替换当前可交互圆卡尺模型并触发重绘（传入 null 等价于 <see cref="ClearCircleCaliper"/>；不触发 <see cref="CircleCaliperChanged"/>）。
+        /// </summary>
+        public void SetCircleCaliper(CircleCaliperHandleModel caliper)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            if (caliper == null)
+            {
+                ClearCircleCaliper();
+                return;
+            }
+
+            _circleCaliperController.SetCaliper(caliper);
+            PushSceneToSurface();
+        }
+
+        /// <summary>
+        /// 清空当前可交互圆卡尺模型、取消进行中的手柄拖拽并触发重绘。
+        /// </summary>
+        public void ClearCircleCaliper()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            _circleCaliperController.ClearCaliper();
+            PushSceneToSurface();
+        }
+
+        /// <summary>
+        /// 获取当前可交互圆卡尺不可变模型；未设置时返回 null。
+        /// </summary>
+        public CircleCaliperHandleModel GetCircleCaliper()
+        {
+            return _circleCaliperController.GetCaliper();
         }
 
         /// <summary>
@@ -830,6 +956,11 @@ namespace Veyora.Wpf.Common.Canvas
             _roiController.RoiSelected -= OnControllerRoiSelected;
             _roiController.Dispose();
 
+            _circleCaliperController.CaliperChanged -= OnControllerCaliperChanged;
+            _circleCaliperController.Dispose();
+            ClearActiveRoiHandle();
+            _lastActiveHandlePointsDip = Array.Empty<Point>();
+
             // Step 4: 释放全部图像资源与绘制表面引用。
             if (_drawingSurface != null)
             {
@@ -926,6 +1057,16 @@ namespace Veyora.Wpf.Common.Canvas
                 control._roiController.EndInteractiveDrag();
             }
 
+            if (nextMode != CanvasInteractionMode.EditRoi && control._circleCaliperController.IsInteracting)
+            {
+                control._circleCaliperController.EndInteraction();
+            }
+
+            if (nextMode != CanvasInteractionMode.EditRoi)
+            {
+                control.ClearActiveRoiHandle();
+            }
+
             control._isPanning = false;
             control._isTemporaryPanOverride = false;
             control.ApplyInteractionCursor();
@@ -941,6 +1082,23 @@ namespace Veyora.Wpf.Common.Canvas
             }
 
             control.PushSceneToSurface();
+        }
+
+        private static void OnOverlayRenderOptionsPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            VisionCanvasControl control = d as VisionCanvasControl;
+            if (control == null || control.IsDisposed)
+            {
+                return;
+            }
+
+            // 仅触发画布重绘，绝不触发算法重跑或改变画布帧所有权。
+            control.PushSceneToSurface();
+        }
+
+        private static object CoerceOverlayRenderOptions(DependencyObject d, object baseValue)
+        {
+            return baseValue as CanvasOverlayRenderOptions ?? CanvasOverlayRenderOptions.Default;
         }
 
         private static object CoerceBrushRadiusPx(DependencyObject d, object baseValue)
@@ -1031,6 +1189,8 @@ namespace Veyora.Wpf.Common.Canvas
             _isPanning = false;
             _isTemporaryPanOverride = false;
             _roiController.EndInteractiveDrag();
+            ClearActiveRoiHandle();
+            _circleCaliperController.EndInteraction();
             if (_brushMaskController.IsStrokeActive)
             {
                 _brushMaskController.CancelActiveStroke();
@@ -1222,11 +1382,21 @@ namespace Veyora.Wpf.Common.Canvas
                 return;
             }
 
-            // 2. ROI 编辑模式（或 PanZoom 下按住 Shift 修饰键防误触）
+            // 2. 交互编辑（EditRoi 模式，或 PanZoom 下按住 Shift 修饰键防误触）：圆卡尺手柄优先，其次 6 种 ROI
             bool allowRoiNow = profile.AllowRoiDirectDrag
                 || (InteractionMode == CanvasInteractionMode.PanZoom && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift);
+            if (allowRoiNow && _circleCaliperController.TryBeginInteraction(dipPoint, _viewportTransform))
+            {
+                ClearActiveRoiHandle();
+                _drawingSurface.CaptureMouse();
+                PushSceneToSurface();
+                e.Handled = true;
+                return;
+            }
+
             if (allowRoiNow && _roiController.TryBeginInteractiveDrag(dipPoint, _viewportTransform))
             {
+                CaptureActiveRoiHandle(dipPoint);
                 _drawingSurface.CaptureMouse();
                 PushSceneToSurface();
                 e.Handled = true;
@@ -1277,6 +1447,13 @@ namespace Veyora.Wpf.Common.Canvas
                 return;
             }
 
+            if (_circleCaliperController.IsInteracting)
+            {
+                _circleCaliperController.UpdateInteraction(dipPoint, _viewportTransform);
+                PushSceneToSurface();
+                return;
+            }
+
             if (_roiController.IsDragging && mapped)
             {
                 _roiController.UpdateInteractiveDrag(rowPx, colPx);
@@ -1318,9 +1495,18 @@ namespace Veyora.Wpf.Common.Canvas
                 return;
             }
 
+            if (_circleCaliperController.IsInteracting)
+            {
+                _circleCaliperController.EndInteraction();
+                ReleaseSurfaceCapture();
+                PushSceneToSurface();
+                return;
+            }
+
             if (_roiController.IsDragging)
             {
                 _roiController.EndInteractiveDrag();
+                ClearActiveRoiHandle();
                 ReleaseSurfaceCapture();
                 PushSceneToSurface();
                 return;
@@ -1417,6 +1603,17 @@ namespace Veyora.Wpf.Common.Canvas
         private void OnControllerRoiChanged(object sender, RoiChangedEventArgs e)
         {
             RoiChanged?.Invoke(this, e);
+        }
+
+        private void OnControllerCaliperChanged(object sender, CircleCaliperChangedEventArgs e)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            PushSceneToSurface();
+            CircleCaliperChanged?.Invoke(this, e);
         }
 
         private void OnControllerRoiSelected(object sender, RoiSelectedEventArgs e)
@@ -1672,6 +1869,8 @@ namespace Veyora.Wpf.Common.Canvas
 
             IReadOnlyList<OverlayShapeDescriptor> overlays = _currentFrame != null ? _currentFrame.Overlays : Array.Empty<OverlayShapeDescriptor>();
             IReadOnlyList<OverlayTextDescriptor> texts = _currentFrame != null ? _currentFrame.Texts : Array.Empty<OverlayTextDescriptor>();
+            IReadOnlyList<Point> activeHandlePointsDip = ComputeActiveHandlePointsDip();
+            _lastActiveHandlePointsDip = activeHandlePointsDip;
 
             _drawingSurface.UpdateScene(
                 _currentImageBitmap,
@@ -1691,7 +1890,164 @@ namespace Veyora.Wpf.Common.Canvas
                 _lastCursorRowPx,
                 _lastCursorColumnPx,
                 _brushMaskController.IsStrokeActive,
-                _brushMaskController.ActiveStrokePoints);
+                _brushMaskController.ActiveStrokePoints,
+                OverlayRenderOptions,
+                _circleCaliperController.Current,
+                activeHandlePointsDip);
+        }
+
+        /// <summary>
+        /// 计算当前拖拽中的活跃手柄屏幕坐标（单位：DIP），用于文本标注避让；无拖拽时返回空集合。
+        /// </summary>
+        internal IReadOnlyList<Point> ComputeActiveHandlePointsDip()
+        {
+            List<Point> points = null;
+            if (_circleCaliperController.IsDragging)
+            {
+                double rowPx;
+                double columnPx;
+                Point caliperHandleDip;
+                if (_circleCaliperController.TryGetActiveHandleImagePoint(out rowPx, out columnPx)
+                    && _viewportTransform.TryImageToDip(rowPx, columnPx, out caliperHandleDip))
+                {
+                    points = new List<Point>(2);
+                    points.Add(caliperHandleDip);
+                }
+            }
+
+            if (_roiController.IsDragging
+                && !string.IsNullOrEmpty(_activeRoiHandleId)
+                && _activeRoiHandleRole != RoiHandleRole.None)
+            {
+                Point roiHandleDip;
+                if (TryGetActiveRoiHandleDip(out roiHandleDip))
+                {
+                    if (points == null)
+                    {
+                        points = new List<Point>(2);
+                    }
+
+                    points.Add(roiHandleDip);
+                }
+            }
+
+            return points != null ? (IReadOnlyList<Point>)points.AsReadOnly() : Array.Empty<Point>();
+        }
+
+        /// <summary>
+        /// 在 ROI 拖拽开始后记录活跃控制点角色（与 <see cref="RoiOverlayController"/> 命中顺序保持一致），用于拖动期文本避让。
+        /// </summary>
+        private void CaptureActiveRoiHandle(Point dipPoint)
+        {
+            string selectedRoiId = _roiController.SelectedRoiId;
+            if (string.IsNullOrEmpty(selectedRoiId))
+            {
+                ClearActiveRoiHandle();
+                return;
+            }
+
+            RoiShape selectedShape = null;
+            IReadOnlyList<RoiShape> shapes = _roiController.GetRois();
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                RoiShape shape = shapes[i];
+                if (shape != null && string.Equals(shape.Id, selectedRoiId, StringComparison.Ordinal))
+                {
+                    selectedShape = shape;
+                    break;
+                }
+            }
+
+            if (selectedShape == null)
+            {
+                ClearActiveRoiHandle();
+                return;
+            }
+
+            RoiHandleRole activeRole = FindActiveRoiHandleRole(selectedShape, dipPoint, _viewportTransform);
+            if (activeRole == RoiHandleRole.None)
+            {
+                ClearActiveRoiHandle();
+                return;
+            }
+
+            _activeRoiHandleId = selectedRoiId;
+            _activeRoiHandleRole = activeRole;
+        }
+
+        private void ClearActiveRoiHandle()
+        {
+            _activeRoiHandleId = null;
+            _activeRoiHandleRole = RoiHandleRole.None;
+        }
+
+        private bool TryGetActiveRoiHandleDip(out Point handleDip)
+        {
+            handleDip = default(Point);
+            IReadOnlyList<RoiShape> shapes = _roiController.GetRois();
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                RoiShape shape = shapes[i];
+                if (shape == null || !string.Equals(shape.Id, _activeRoiHandleId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                IReadOnlyList<RoiHandleDescriptor> handles = RoiOverlayController.GetHandles(shape);
+                for (int h = 0; h < handles.Count; h++)
+                {
+                    if (handles[h].Role != _activeRoiHandleRole)
+                    {
+                        continue;
+                    }
+
+                    return _viewportTransform.TryImageToDip(handles[h].RowPx, handles[h].ColumnPx, out handleDip);
+                }
+
+                return false;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 按 <see cref="RoiOverlayController"/> 相同命中顺序解析给定 ROI 在鼠标按下点对应的控制点角色：
+        /// 优先首个落在 9 DIP 命中半径内的显式手柄，否则回落到整体平移角色（MoveBody / PointAnchor）。
+        /// </summary>
+        internal static RoiHandleRole FindActiveRoiHandleRole(RoiShape shape, Point dipPoint, CanvasViewportTransform transform)
+        {
+            if (shape == null || transform == null || !transform.IsValid)
+            {
+                return RoiHandleRole.None;
+            }
+
+            IReadOnlyList<RoiHandleDescriptor> handles = RoiOverlayController.GetHandles(shape);
+            double hitRadiusSq = RoiOverlayController.HandleHitRadiusDip * RoiOverlayController.HandleHitRadiusDip;
+            for (int i = 0; i < handles.Count; i++)
+            {
+                Point handleDip;
+                if (!transform.TryImageToDip(handles[i].RowPx, handles[i].ColumnPx, out handleDip))
+                {
+                    continue;
+                }
+
+                double dx = handleDip.X - dipPoint.X;
+                double dy = handleDip.Y - dipPoint.Y;
+                if (dx * dx + dy * dy <= hitRadiusSq)
+                {
+                    return handles[i].Role;
+                }
+            }
+
+            for (int i = 0; i < handles.Count; i++)
+            {
+                if (handles[i].Role == RoiHandleRole.MoveBody || handles[i].Role == RoiHandleRole.PointAnchor)
+                {
+                    return handles[i].Role;
+                }
+            }
+
+            return handles.Count > 0 ? handles[0].Role : RoiHandleRole.None;
         }
 
         private void UpdateFrameMetadata(VisionFrameSnapshot snapshot)

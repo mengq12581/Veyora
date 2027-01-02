@@ -54,5 +54,11 @@ namespace Veyora.Studio.Wpf.Services
         /// 返回 true 表示放弃修改并继续关闭/切换；返回 false（默认安全项“继续编辑”）表示保留草稿并中止。
         /// </summary>
         bool ConfirmDiscardEditorDraft(string nodeDisplayName);
+
+        /// <summary>打开图像文件选择器（供 Camera 编辑器指定图像源）；取消返回 null。</summary>
+        string ShowOpenImageFileDialog(string initialDirectory);
+
+        /// <summary>打开文件夹选择器（供 Camera 编辑器文件目录源）；取消返回 null。</summary>
+        string ShowSelectFolderDialog(string initialDirectory);
     }
 }

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 # 覆盖旧父进程可能继承的环境（不依赖用户级配置）：显式禁止 dotnet CLI 自动把全局工具目录追加进用户 PATH。
 $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
 if ($env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH -ne 'false') { throw '无法禁用 DOTNET_ADD_GLOBAL_TOOLS_TO_PATH，已中止以避免修改 PATH。' }
@@ -46,28 +46,136 @@ function Get-VeyoraExecutable([string]$Name) {
     if (!(Test-Path $exe -PathType Leaf)) { throw "未生成目标程序 $exe" }
     return $exe
 }
+if (-not ('VeyoraPreviewWindowHelper' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class VeyoraPreviewWindowHelper
+{
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private const uint WmClose = 0x0010;
+
+    public sealed class WindowInfo
+    {
+        public IntPtr Handle { get; set; }
+        public string ClassName { get; set; }
+        public string Title { get; set; }
+    }
+
+    public static List<WindowInfo> GetVisibleWpfWindows(int pid)
+    {
+        var results = new List<WindowInfo>();
+        uint targetPid = (uint)pid;
+        EnumWindows((hWnd, lParam) =>
+        {
+            uint windowPid;
+            GetWindowThreadProcessId(hWnd, out windowPid);
+            if (windowPid != targetPid || !IsWindowVisible(hWnd))
+            {
+                return true;
+            }
+
+            var classBuilder = new StringBuilder(256);
+            GetClassName(hWnd, classBuilder, classBuilder.Capacity);
+            string className = classBuilder.ToString();
+            if (!className.StartsWith("HwndWrapper[", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var titleBuilder = new StringBuilder(512);
+            GetWindowText(hWnd, titleBuilder, titleBuilder.Capacity);
+            results.Add(new WindowInfo
+            {
+                Handle = hWnd,
+                ClassName = className,
+                Title = titleBuilder.ToString()
+            });
+            return true;
+        }, IntPtr.Zero);
+        return results;
+    }
+
+    public static void RequestClose(IntPtr hWnd)
+    {
+        if (hWnd != IntPtr.Zero)
+        {
+            PostMessage(hWnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+}
+'@
+}
+
 function Start-VeyoraPreview($Exe,$Options,$Ready,[bool]$Verify) {
     $start = @{FilePath=$Exe; WorkingDirectory=(Split-Path $Exe); PassThru=$true}
     if ($Options) { $start.ArgumentList = $Options }
     if ($Verify) { $start.WindowStyle = 'Minimized' }
     $app = Start-Process @start
     if (!$Verify) { return }
+    $readyHwnd = [IntPtr]::Zero
+    $lastTitle = ''
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()
         do {
             Start-Sleep -Milliseconds 150
             $app.Refresh()
             if ($app.HasExited) { throw "程序提前退出，退出码 $($app.ExitCode)" }
+            # 绕开 Windows 输入法叠加窗（如 UAC_InputIndicatorOverlayWnd）抢占 Process.MainWindowHandle 导致的空标题与假关窗超时。
+            $wpfWindows = [VeyoraPreviewWindowHelper]::GetVisibleWpfWindows($app.Id)
+            foreach ($win in $wpfWindows) {
+                if (![string]::IsNullOrEmpty($win.Title)) { $lastTitle = $win.Title }
+                if ($win.Title -match $Ready -and $app.Responding) {
+                    $readyHwnd = $win.Handle
+                    Write-Host "通过  $($win.Title)"
+                    return
+                }
+            }
             if ($app.MainWindowHandle -and $app.MainWindowTitle -match $Ready -and $app.Responding) {
+                $readyHwnd = $app.MainWindowHandle
                 Write-Host "通过  $($app.MainWindowTitle)"
                 return
             }
         } while ($timer.Elapsed.TotalSeconds -lt 25)
-        throw "等待就绪超时 $($app.MainWindowTitle)"
+        throw "等待就绪超时 $lastTitle"
     } finally {
         if (!$app.HasExited) {
-            [void]$app.CloseMainWindow()
-            if (!$app.WaitForExit(8000)) { throw "预览进程未正常退出 $($app.Id)" }
+            if ($readyHwnd -ne [IntPtr]::Zero) {
+                [VeyoraPreviewWindowHelper]::RequestClose($readyHwnd)
+            } else {
+                $remaining = [VeyoraPreviewWindowHelper]::GetVisibleWpfWindows($app.Id)
+                if ($remaining.Count -gt 0) {
+                    foreach ($win in $remaining) { [VeyoraPreviewWindowHelper]::RequestClose($win.Handle) }
+                } else {
+                    [void]$app.CloseMainWindow()
+                }
+            }
+            if (!$app.WaitForExit(8000)) {
+                try { $app.Kill() } catch { Write-Warning "强杀超时预览进程失败：$($_.Exception.Message)" }
+                throw "预览进程未正常退出 $($app.Id)"
+            }
             if ($app.ExitCode) { throw "预览进程退出异常 $($app.ExitCode)" }
         }
         $app.Dispose()

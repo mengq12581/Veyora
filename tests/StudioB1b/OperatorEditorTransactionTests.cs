@@ -1399,6 +1399,11 @@ namespace Veyora.Studio.B1b.Tests
 
                 _inner.Dispose();
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
     }
 }

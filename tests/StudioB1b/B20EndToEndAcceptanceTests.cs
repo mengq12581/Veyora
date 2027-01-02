@@ -708,7 +708,8 @@ namespace Veyora.Studio.B1b.Tests
                 Dialogs = new FakeDialogService();
                 Gateway = new StudioProjectSessionGateway(StudioTestEnv.NewOptions(WorkDirectory));
                 Descriptors = StudioAppComposition.LoadPlatformToolDescriptors();
-                Registry = StudioAppComposition.CreateOperatorEditorFactoryRegistry();
+                // B-2.0 端到端验收使用可控工厂覆盖默认装配：显式传入空注册表保持原有降级与只读断言语义不变。
+                Registry = new OperatorEditorFactoryRegistry();
                 ComputeFactory = new ControlledOperatorEditorFactory(ToolTypeIds.DataCompute);
                 CameraFactory = new ControlledOperatorEditorFactory(ToolTypeIds.Camera);
                 Registry.Register(ComputeFactory);
@@ -1088,6 +1089,11 @@ namespace Veyora.Studio.B1b.Tests
 
                 _inner.Dispose();
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
     }
 }

@@ -321,7 +321,8 @@ namespace Veyora.Studio.Wpf.Editors
                 _draft,
                 descriptor,
                 OnDraftMutated,
-                resolveLinkCandidates);
+                resolveLinkCandidates,
+                ApplySubDraft);
             _isDirty = RefreshDirtyStateCore();
         }
 

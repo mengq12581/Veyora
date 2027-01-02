@@ -1,0 +1,276 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.Camera.CameraOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/ParameterValueEditor.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid Background="{StaticResource OperatorEditor.Brush.Panel}">
+    <!-- ===================== basic 页签：采集源与路径 ===================== -->
+    <ScrollViewer x:Name="BasicPage"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel Margin="14,12,14,18">
+        <TextBlock Text="采集来源"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text}" />
+        <TextBlock Text="选择离线图像、文件目录、离线占位或外置相机，并填写对应路径。"
+                   FontSize="11"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="0,3,0,10"
+                   TextWrapping="Wrap" />
+
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10,12,4">
+          <StackPanel>
+            <controls:ParameterFieldRow Label="图像来源"
+                                        FieldKey="mImageSource"
+                                        IsRequired="True"
+                                        Margin="0,0,0,10">
+              <ComboBox x:Name="ImageSourceCombo"
+                        Height="30"
+                        ItemsSource="{Binding ImageSourceOptions}"
+                        SelectedItem="{Binding ImageSource, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="图像路径"
+                                        FieldKey="mImagePath"
+                                        UnitText="文件"
+                                        Margin="0,0,0,10">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="ImagePathBox"
+                         Grid.Column="0"
+                         VerticalContentAlignment="Center"
+                         Text="{Binding ImagePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding IsImagePathEditable}" />
+                <Button x:Name="PickImageFileButton"
+                        Grid.Column="1"
+                        Content="浏览…"
+                        Height="30"
+                        Margin="6,0,0,0"
+                        Style="{StaticResource OperatorEditor.ButtonStyle}"
+                        Command="{Binding PickImageFileCommand}" />
+              </Grid>
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="文件目录"
+                                        FieldKey="mFilePath"
+                                        UnitText="目录"
+                                        Margin="0,0,0,10">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FilePathBox"
+                         Grid.Column="0"
+                         VerticalContentAlignment="Center"
+                         Text="{Binding FilePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding IsFilePathEditable}" />
+                <Button x:Name="PickFolderButton"
+                        Grid.Column="1"
+                        Content="选择目录…"
+                        Height="30"
+                        Margin="6,0,0,0"
+                        Style="{StaticResource OperatorEditor.ButtonStyle}"
+                        Command="{Binding PickFolderCommand}" />
+              </Grid>
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="目录循环读取"
+                                        FieldKey="mForRead"
+                                        Margin="0,0,0,8">
+              <CheckBox x:Name="ForReadCheckBox"
+                        Content="按目录顺序循环读取图像"
+                        IsChecked="{Binding ForRead, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="提示：指定图像模式必填图像路径；文件目录模式必填目录路径；其余来源路径可留空。"
+                   FontSize="10.5"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="2,8,0,0"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ===================== device 页签：相机参数与标定链接 ===================== -->
+    <ScrollViewer x:Name="DevicePage"
+                  Visibility="Collapsed"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel Margin="14,12,14,18">
+        <TextBlock Text="相机与显示"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text}" />
+        <TextBlock Text="设置相机编号、采集索引、显示窗口槽位与叠加文字开关。"
+                   FontSize="11"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="0,3,0,10"
+                   TextWrapping="Wrap" />
+
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10,12,4"
+                Margin="0,0,0,12">
+          <StackPanel>
+            <controls:ParameterFieldRow Label="相机编号"
+                                        FieldKey="mCameraNo"
+                                        Margin="0,0,0,10">
+              <TextBox x:Name="CameraNoBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding CameraNo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="相机索引"
+                                        FieldKey="index"
+                                        UnitText="&gt;= 0"
+                                        Margin="0,0,0,10">
+              <TextBox x:Name="IndexBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding IndexText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="显示槽位"
+                                        FieldKey="mScreen"
+                                        UnitText="&gt;= 0"
+                                        Margin="0,0,0,10">
+              <TextBox x:Name="ScreenBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding ScreenText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="叠加文字"
+                                        FieldKey="mShowHText"
+                                        Margin="0,0,0,8">
+              <CheckBox x:Name="ShowHTextCheckBox"
+                        Content="在采集画面上显示叠加文字"
+                        IsChecked="{Binding ShowHText, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="采集硬件参数（可选）"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text}" />
+        <TextBlock Text="仅用于硬件相机；原节点未配置且未修改时，确认保存不会写入这两个键。"
+                   FontSize="11"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="0,3,0,10"
+                   TextWrapping="Wrap" />
+
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10,12,4"
+                Margin="0,0,0,12">
+          <StackPanel>
+            <controls:ParameterFieldRow Label="曝光时间"
+                                        FieldKey="mExposureUs"
+                                        UnitText="us"
+                                        Margin="0,0,0,10">
+              <TextBox x:Name="ExposureBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding ExposureUsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="增益"
+                                        FieldKey="mGainDb"
+                                        UnitText="dB"
+                                        Margin="0,0,0,8">
+              <TextBox x:Name="GainBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding GainDbText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="标定链接（可选）"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text}" />
+        <TextBlock Text="可绑定畸变/测量标定输出链接；保持“数据链接”占位表示不启用。"
+                   FontSize="11"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="0,3,0,10"
+                   TextWrapping="Wrap" />
+
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10,12,4">
+          <StackPanel>
+            <controls:ParameterFieldRow Label="畸变标定链接"
+                                        FieldKey="mLikeDistCal"
+                                        Margin="0,0,0,10">
+              <controls:ParameterValueEditorControl x:Name="DistCalEditor"
+                                                    Mode="{Binding DistCalMode, Mode=TwoWay}"
+                                                    LiteralText="{Binding DistCalLiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding DistCalLinkExpression, Mode=TwoWay}"
+                                                    Candidates="{Binding DistCalCandidates}"
+                                                    IsReadOnly="{Binding IsReadOnly}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="测量标定链接"
+                                        FieldKey="mLikeMeasCal"
+                                        Margin="0,0,0,8">
+              <controls:ParameterValueEditorControl x:Name="MeasCalEditor"
+                                                    Mode="{Binding MeasCalMode, Mode=TwoWay}"
+                                                    LiteralText="{Binding MeasCalLiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding MeasCalLinkExpression, Mode=TwoWay}"
+                                                    Candidates="{Binding MeasCalCandidates}"
+                                                    IsReadOnly="{Binding IsReadOnly}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,8"
+                Margin="0,12,0,0">
+          <TextBlock x:Name="TrialStatusTextBlock"
+                     Text="{Binding TrialStatusText}"
+                     FontSize="11"
+                     Foreground="{StaticResource Studio.Brush.Text2}"
+                     TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

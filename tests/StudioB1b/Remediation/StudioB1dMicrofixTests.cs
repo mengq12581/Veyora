@@ -724,6 +724,11 @@ namespace Veyora.StudioB1b.Remediation
             public void Dispose()
             {
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>同步完成排空的调试会话替身：使 TryCloseAsync 在 Closing 栈内同步完成，用于验证延后二次关闭与复查。</summary>
@@ -775,6 +780,11 @@ namespace Veyora.StudioB1b.Remediation
             public void Dispose()
             {
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         #endregion

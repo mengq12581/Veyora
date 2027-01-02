@@ -285,6 +285,14 @@ namespace Veyora.Studio.B1b.Tests
 
         public Queue<string> SaveAsPaths { get; } = new Queue<string>();
 
+        public Queue<string> ImageFilePaths { get; } = new Queue<string>();
+
+        public Queue<string> FolderPaths { get; } = new Queue<string>();
+
+        public List<string> ImageFileDialogRequests { get; } = new List<string>();
+
+        public List<string> FolderDialogRequests { get; } = new List<string>();
+
         public List<string> SaveChangesRequests { get; } = new List<string>();
 
         public List<string> SaveAsRequests { get; } = new List<string>();
@@ -386,6 +394,18 @@ namespace Veyora.Studio.B1b.Tests
             DiscardEditorDraftRequests.Add(nodeDisplayName ?? string.Empty);
             // 队列为空时按默认安全项处理：继续编辑并保留草稿（返回 false）。
             return DiscardEditorDraftChoices.Count > 0 && DiscardEditorDraftChoices.Dequeue();
+        }
+
+        public string ShowOpenImageFileDialog(string initialDirectory)
+        {
+            ImageFileDialogRequests.Add(initialDirectory ?? string.Empty);
+            return ImageFilePaths.Count > 0 ? ImageFilePaths.Dequeue() : null;
+        }
+
+        public string ShowSelectFolderDialog(string initialDirectory)
+        {
+            FolderDialogRequests.Add(initialDirectory ?? string.Empty);
+            return FolderPaths.Count > 0 ? FolderPaths.Dequeue() : null;
         }
     }
 

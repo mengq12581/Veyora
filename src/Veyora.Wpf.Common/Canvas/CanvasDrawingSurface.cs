@@ -32,7 +32,19 @@ namespace Veyora.Wpf.Common.Canvas
         private static readonly Brush BrushAddFillBrush = CreateFrozenBrush(Color.FromArgb(95, 239, 68, 68));
         private static readonly Brush BrushEraseStrokeBrush = CreateFrozenBrush(Color.FromArgb(230, 96, 165, 250));
         private static readonly Brush BrushEraseFillBrush = CreateFrozenBrush(Color.FromArgb(85, 96, 165, 250));
+        private static readonly Brush CaliperHandleHaloBrush = CreateFrozenBrush(Color.FromArgb(90, 56, 189, 248));
         private static readonly Typeface OverlayTypeface = new Typeface("Segoe UI");
+
+        private const string CaliperBandDefaultColorHex = "#FACC15";
+        private const string CaliperFrameDefaultColorHex = "#38BDF8";
+        private const string CaliperEndpointDefaultColorHex = "#FACC15";
+        private const double TwoPi = Math.PI * 2.0;
+        private const double CaliperGeometryEpsilon = 1e-6;
+        private const double CaliperBandFillAlpha = 46.0;
+        private const double CaliperInnerEndpointRadiusDip = 4.8;
+        private const double CaliperOuterEndpointRadiusDip = 5.6;
+        private const double ActiveHandleHighlightRadiusDip = 8.6;
+        private const double ActiveHandleMatchToleranceDip = 0.75;
 
         private WriteableBitmap _imageBitmap;
         private WriteableBitmap _maskOverlayBitmap;
@@ -42,6 +54,9 @@ namespace Veyora.Wpf.Common.Canvas
         private IReadOnlyList<OverlayShapeDescriptor> _overlays = Array.Empty<OverlayShapeDescriptor>();
         private IReadOnlyList<OverlayTextDescriptor> _texts = Array.Empty<OverlayTextDescriptor>();
         private IReadOnlyList<RoiShape> _interactiveRois = Array.Empty<RoiShape>();
+        private CanvasOverlayRenderOptions _overlayRenderOptions = CanvasOverlayRenderOptions.Default;
+        private CircleCaliperHandleModel _circleCaliper;
+        private IReadOnlyList<Point> _activeHandlePointsDip = Array.Empty<Point>();
         private string _selectedRoiId;
         private bool _showCrosshair;
         private bool _showBrushCursor;
@@ -83,7 +98,10 @@ namespace Veyora.Wpf.Common.Canvas
             double cursorRowPx,
             double cursorColPx,
             bool isBrushStrokeActive,
-            IReadOnlyList<ImageCoordinate> activeBrushStrokePoints)
+            IReadOnlyList<ImageCoordinate> activeBrushStrokePoints,
+            CanvasOverlayRenderOptions overlayRenderOptions,
+            CircleCaliperHandleModel circleCaliper,
+            IReadOnlyList<Point> activeHandlePointsDip)
         {
             _imageBitmap = imageBitmap;
             _maskOverlayBitmap = maskOverlayBitmap;
@@ -93,6 +111,9 @@ namespace Veyora.Wpf.Common.Canvas
             _overlays = overlays ?? Array.Empty<OverlayShapeDescriptor>();
             _texts = texts ?? Array.Empty<OverlayTextDescriptor>();
             _interactiveRois = interactiveRois ?? Array.Empty<RoiShape>();
+            _overlayRenderOptions = overlayRenderOptions ?? CanvasOverlayRenderOptions.Default;
+            _circleCaliper = circleCaliper;
+            _activeHandlePointsDip = activeHandlePointsDip ?? Array.Empty<Point>();
             _selectedRoiId = selectedRoiId;
             _showCrosshair = showCrosshair;
             _showBrushCursor = showBrushCursor;
@@ -151,6 +172,9 @@ namespace Veyora.Wpf.Common.Canvas
             _overlays = Array.Empty<OverlayShapeDescriptor>();
             _texts = Array.Empty<OverlayTextDescriptor>();
             _interactiveRois = Array.Empty<RoiShape>();
+            _overlayRenderOptions = CanvasOverlayRenderOptions.Default;
+            _circleCaliper = null;
+            _activeHandlePointsDip = Array.Empty<Point>();
             _activeBrushStrokePoints = Array.Empty<ImageCoordinate>();
             InvalidateVisual();
         }
@@ -205,17 +229,21 @@ namespace Veyora.Wpf.Common.Canvas
                 return;
             }
 
-            // 1. 静态结果叠加几何（按 OverlayLayer 排序）
+            CanvasOverlayRenderOptions renderOptions = _overlayRenderOptions ?? CanvasOverlayRenderOptions.Default;
+
+            // 1. 静态结果叠加几何（按 OverlayLayer 排序；尊重图层显隐与样式覆写）
             if (_overlays.Count > 0)
             {
                 foreach (OverlayShapeDescriptor descriptor in _overlays.OrderBy(o => o.Layer))
                 {
-                    if (descriptor == null)
+                    if (descriptor == null || !renderOptions.IsLayerVisible(descriptor.Layer))
                     {
                         continue;
                     }
 
-                    Pen pen = CreatePen(descriptor.ColorHex, Math.Max(1.0, descriptor.LineWidthPx));
+                    string colorHex = renderOptions.ResolveColorHex(descriptor.Layer, descriptor.ColorHex);
+                    double lineWidthPx = renderOptions.ResolveLineWidthPx(descriptor.Layer, descriptor.LineWidthPx);
+                    Pen pen = CreatePen(colorHex, lineWidthPx);
                     if (descriptor.Geometry != null)
                     {
                         DrawRoiGeometry(dc, descriptor.Geometry, transform, pen, descriptor.Layer == OverlayLayer.ResultContour);
@@ -225,8 +253,8 @@ namespace Veyora.Wpf.Common.Canvas
                 }
             }
 
-            // 2. 文本标注层
-            if (_texts.Count > 0)
+            // 2. 文本标注层（Annotation 图层显隐/颜色/字号覆写，并在拖拽期避开活跃手柄）
+            if (_texts.Count > 0 && renderOptions.IsLayerVisible(OverlayLayer.Annotation))
             {
                 double pixelsPerDip = GetPixelsPerDip();
                 for (int i = 0; i < _texts.Count; i++)
@@ -243,8 +271,9 @@ namespace Veyora.Wpf.Common.Canvas
                         continue;
                     }
 
-                    Brush textBrush = HalconColorNormalizer.CreateFrozenBrush(text.ColorHex, "#FFFFFF");
-                    double fontSize = Math.Max(8.0, Math.Min(72.0, text.FontSizePt));
+                    string textColorHex = renderOptions.ResolveColorHex(OverlayLayer.Annotation, text.ColorHex);
+                    Brush textBrush = HalconColorNormalizer.CreateFrozenBrush(textColorHex, "#FFFFFF");
+                    double fontSize = renderOptions.ResolveFontSizePt(OverlayLayer.Annotation, text.FontSizePt);
                     FormattedText formatted = new FormattedText(
                         text.Text,
                         CultureInfo.CurrentUICulture,
@@ -253,6 +282,19 @@ namespace Veyora.Wpf.Common.Canvas
                         fontSize,
                         textBrush,
                         pixelsPerDip);
+                    if (_activeHandlePointsDip.Count > 0)
+                    {
+                        Size textSizeDip = new Size(
+                            Math.Max(0.0, formatted.WidthIncludingTrailingWhitespace),
+                            Math.Max(0.0, formatted.Height));
+                        bool wasShifted;
+                        anchorDip = OverlayTextAvoidance.ComputeAvoidedPosition(
+                            anchorDip,
+                            textSizeDip,
+                            _activeHandlePointsDip,
+                            out wasShifted);
+                    }
+
                     dc.DrawText(formatted, anchorDip);
                 }
             }
@@ -285,7 +327,13 @@ namespace Veyora.Wpf.Common.Canvas
                 }
             }
 
-            // 4. 中心十字准星（纯 WPF 矢量，开关零位图重绘成本）
+            // 4. 可交互圆卡尺：扇环搜索带 + 卡尺采样框 + 两端点手柄（尊重图层显隐与样式覆写）
+            if (_circleCaliper != null)
+            {
+                DrawCircleCaliper(dc, _circleCaliper, transform, renderOptions, _activeHandlePointsDip);
+            }
+
+            // 5. 中心十字准星（纯 WPF 矢量，开关零位图重绘成本）
             if (_showCrosshair && _imageWidthPx > 0 && _imageHeightPx > 0)
             {
                 Point centerDip;
@@ -302,7 +350,7 @@ namespace Veyora.Wpf.Common.Canvas
                 }
             }
 
-            // 5. 掩膜笔刷实时笔划预览与圆形光标
+            // 6. 掩膜笔刷实时笔划预览与圆形光标
             if (includeTransientCursor && _showBrushCursor)
             {
                 double pxToDip = renderSize.Width / transform.ImagePart.Width;
@@ -353,6 +401,231 @@ namespace Veyora.Wpf.Common.Canvas
                     }
                 }
             }
+        }
+
+        private static void DrawCircleCaliper(
+            DrawingContext dc,
+            CircleCaliperHandleModel caliper,
+            CanvasViewportTransform transform,
+            CanvasOverlayRenderOptions renderOptions,
+            IReadOnlyList<Point> activeHandlePointsDip)
+        {
+            bool showSearchBand = renderOptions.IsLayerVisible(OverlayLayer.SearchRoi);
+            bool showCaliperFrames = renderOptions.IsLayerVisible(OverlayLayer.Caliper);
+            if (!showSearchBand && !showCaliperFrames)
+            {
+                return;
+            }
+
+            double scaleX = transform.ViewportSizeDip.Width / transform.ImagePart.Width;
+            double scaleY = transform.ViewportSizeDip.Height / transform.ImagePart.Height;
+            if (scaleX <= 0.0 || scaleY <= 0.0)
+            {
+                return;
+            }
+
+            double sweep = caliper.SweepRad;
+            double innerRadiusPx = caliper.InnerRadiusPx;
+            double outerRadiusPx = caliper.OuterRadiusPx;
+            bool fullCircle = sweep >= TwoPi - CaliperGeometryEpsilon;
+
+            // 4.1 扇环搜索带（SearchRoi 图层）
+            if (showSearchBand)
+            {
+                string bandColorHex = renderOptions.ResolveColorHex(OverlayLayer.SearchRoi, CaliperBandDefaultColorHex);
+                Color bandColor = HalconColorNormalizer.ParseWpfColorOrDefault(bandColorHex, CaliperBandDefaultColorHex);
+                Brush bandFill = CreateFrozenBrush(Color.FromArgb(
+                    (byte)CaliperBandFillAlpha,
+                    bandColor.R,
+                    bandColor.G,
+                    bandColor.B));
+                Pen bandPen = CreatePen(
+                    bandColorHex,
+                    renderOptions.ResolveLineWidthPx(OverlayLayer.SearchRoi, 1.6));
+
+                Point centerDip;
+                Point outerStart;
+                Point outerEnd;
+                Point innerStart;
+                Point innerEnd;
+                if (transform.TryImageToDip(caliper.CenterRowPx, caliper.CenterColumnPx, out centerDip)
+                    && TryPolarToDip(caliper, outerRadiusPx, caliper.StartPhiRad, transform, out outerStart)
+                    && TryPolarToDip(caliper, outerRadiusPx, caliper.StartPhiRad + sweep, transform, out outerEnd)
+                    && TryPolarToDip(caliper, innerRadiusPx, caliper.StartPhiRad, transform, out innerStart)
+                    && TryPolarToDip(caliper, innerRadiusPx, caliper.StartPhiRad + sweep, transform, out innerEnd))
+                {
+                    if (fullCircle)
+                    {
+                        EllipseGeometry outerEllipse = new EllipseGeometry(
+                            centerDip,
+                            outerRadiusPx * scaleX,
+                            outerRadiusPx * scaleY);
+                        if (innerRadiusPx > CaliperGeometryEpsilon)
+                        {
+                            EllipseGeometry innerEllipse = new EllipseGeometry(
+                                centerDip,
+                                innerRadiusPx * scaleX,
+                                innerRadiusPx * scaleY);
+                            CombinedGeometry ringGeometry = new CombinedGeometry(
+                                GeometryCombineMode.Exclude,
+                                outerEllipse,
+                                innerEllipse);
+                            dc.DrawGeometry(bandFill, bandPen, ringGeometry);
+                        }
+                        else
+                        {
+                            dc.DrawGeometry(bandFill, bandPen, outerEllipse);
+                        }
+                    }
+                    else
+                    {
+                        bool isLargeArc = sweep > Math.PI;
+                        StreamGeometry bandGeometry = new StreamGeometry();
+                        using (StreamGeometryContext ctx = bandGeometry.Open())
+                        {
+                            ctx.BeginFigure(outerStart, true, true);
+                            ctx.ArcTo(
+                                outerEnd,
+                                new Size(outerRadiusPx * scaleX, outerRadiusPx * scaleY),
+                                0.0,
+                                isLargeArc,
+                                SweepDirection.Clockwise,
+                                true,
+                                false);
+                            if (innerRadiusPx > CaliperGeometryEpsilon)
+                            {
+                                ctx.LineTo(innerEnd, true, false);
+                                ctx.ArcTo(
+                                    innerStart,
+                                    new Size(innerRadiusPx * scaleX, innerRadiusPx * scaleY),
+                                    0.0,
+                                    isLargeArc,
+                                    SweepDirection.Counterclockwise,
+                                    true,
+                                    false);
+                            }
+                            else
+                            {
+                                ctx.LineTo(centerDip, true, false);
+                            }
+                        }
+
+                        bandGeometry.Freeze();
+                        dc.DrawGeometry(bandFill, bandPen, bandGeometry);
+                    }
+                }
+            }
+
+            // 4.2 卡尺采样框（Caliper 图层）
+            if (showCaliperFrames && caliper.CaliperCount > 0 && caliper.HalfLength2Px > 0.0)
+            {
+                string frameColorHex = renderOptions.ResolveColorHex(OverlayLayer.Caliper, CaliperFrameDefaultColorHex);
+                Pen framePen = CreatePen(
+                    frameColorHex,
+                    renderOptions.ResolveLineWidthPx(OverlayLayer.Caliper, 1.2));
+                double halfAngleRad = caliper.HalfLength2Px / Math.Max(caliper.RadiusPx, CaliperGeometryEpsilon);
+                int count = caliper.CaliperCount;
+                for (int i = 0; i < count; i++)
+                {
+                    double fraction = fullCircle
+                        ? (i + 0.5) / count
+                        : (count == 1 ? 0.5 : (double)i / (count - 1));
+                    double angleRad = caliper.StartPhiRad + sweep * fraction;
+                    Point innerStart;
+                    Point outerStart;
+                    Point outerEnd;
+                    Point innerEnd;
+                    if (!TryPolarToDip(caliper, innerRadiusPx, angleRad - halfAngleRad, transform, out innerStart)
+                        || !TryPolarToDip(caliper, outerRadiusPx, angleRad - halfAngleRad, transform, out outerStart)
+                        || !TryPolarToDip(caliper, outerRadiusPx, angleRad + halfAngleRad, transform, out outerEnd)
+                        || !TryPolarToDip(caliper, innerRadiusPx, angleRad + halfAngleRad, transform, out innerEnd))
+                    {
+                        continue;
+                    }
+
+                    StreamGeometry frameGeometry = new StreamGeometry();
+                    using (StreamGeometryContext ctx = frameGeometry.Open())
+                    {
+                        ctx.BeginFigure(innerStart, false, true);
+                        ctx.LineTo(outerStart, true, false);
+                        ctx.LineTo(outerEnd, true, false);
+                        ctx.LineTo(innerEnd, true, false);
+                    }
+
+                    frameGeometry.Freeze();
+                    dc.DrawGeometry(null, framePen, frameGeometry);
+                }
+            }
+
+            // 4.3 两端点手柄（内径端点、外径端点；拖拽中手柄带高亮光环）
+            if (showCaliperFrames)
+            {
+                string endpointColorHex = renderOptions.ResolveColorHex(OverlayLayer.Caliper, CaliperEndpointDefaultColorHex);
+                Pen endpointPen = CreatePen(
+                    endpointColorHex,
+                    renderOptions.ResolveLineWidthPx(OverlayLayer.Caliper, 2.0));
+                Point innerEndpointDip;
+                Point outerEndpointDip;
+                if (transform.TryImageToDip(caliper.InnerEndpointRowPx, caliper.InnerEndpointColumnPx, out innerEndpointDip))
+                {
+                    DrawCaliperEndpoint(dc, innerEndpointDip, CaliperInnerEndpointRadiusDip, endpointPen, activeHandlePointsDip);
+                }
+
+                if (transform.TryImageToDip(caliper.OuterEndpointRowPx, caliper.OuterEndpointColumnPx, out outerEndpointDip))
+                {
+                    DrawCaliperEndpoint(dc, outerEndpointDip, CaliperOuterEndpointRadiusDip, endpointPen, activeHandlePointsDip);
+                }
+            }
+        }
+
+        private static void DrawCaliperEndpoint(
+            DrawingContext dc,
+            Point endpointDip,
+            double radiusDip,
+            Pen endpointPen,
+            IReadOnlyList<Point> activeHandlePointsDip)
+        {
+            if (IsActiveHandlePoint(endpointDip, activeHandlePointsDip))
+            {
+                Pen haloPen = new Pen(CaliperHandleHaloBrush, 2.0);
+                haloPen.Freeze();
+                dc.DrawEllipse(null, haloPen, endpointDip, ActiveHandleHighlightRadiusDip, ActiveHandleHighlightRadiusDip);
+            }
+
+            dc.DrawEllipse(RoiHandleFillBrush, endpointPen, endpointDip, radiusDip, radiusDip);
+        }
+
+        private static bool IsActiveHandlePoint(Point candidateDip, IReadOnlyList<Point> activeHandlePointsDip)
+        {
+            if (activeHandlePointsDip == null || activeHandlePointsDip.Count == 0)
+            {
+                return false;
+            }
+
+            double toleranceSq = ActiveHandleMatchToleranceDip * ActiveHandleMatchToleranceDip;
+            for (int i = 0; i < activeHandlePointsDip.Count; i++)
+            {
+                double dx = activeHandlePointsDip[i].X - candidateDip.X;
+                double dy = activeHandlePointsDip[i].Y - candidateDip.Y;
+                if (dx * dx + dy * dy <= toleranceSq)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryPolarToDip(
+            CircleCaliperHandleModel caliper,
+            double radiusPx,
+            double phiRad,
+            CanvasViewportTransform transform,
+            out Point dipPoint)
+        {
+            double rowPx = caliper.CenterRowPx + radiusPx * Math.Sin(phiRad);
+            double columnPx = caliper.CenterColumnPx + radiusPx * Math.Cos(phiRad);
+            return transform.TryImageToDip(rowPx, columnPx, out dipPoint);
         }
 
         private static void DrawRoiGeometry(

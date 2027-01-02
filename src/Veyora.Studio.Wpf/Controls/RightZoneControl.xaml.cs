@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 
+using Veyora.Core.Roi;
 using Veyora.Halcon;
 using Veyora.Studio.Wpf.ViewModels;
+using Veyora.Wpf.Common.Canvas;
 
 namespace Veyora.Studio.Wpf.Controls
 {
@@ -19,6 +21,7 @@ namespace Veyora.Studio.Wpf.Controls
     {
         private const double DebugSidebarWidth = 300.0;
         private StudioWindowViewModel _viewModel;
+        private bool _syncingCanvasFromViewModel;
 
         /// <summary>初始化右侧图像与结果区。</summary>
         public RightZoneControl()
@@ -27,6 +30,8 @@ namespace Veyora.Studio.Wpf.Controls
             DataContextChanged += OnDataContextChanged;
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
+            ImageViewer.RoiChanged += OnImageViewerRoiChanged;
+            ImageViewer.CircleCaliperChanged += OnImageViewerCircleCaliperChanged;
         }
 
         /// <summary>
@@ -40,6 +45,8 @@ namespace Veyora.Studio.Wpf.Controls
             {
                 try
                 {
+                    ImageViewer.RoiChanged -= OnImageViewerRoiChanged;
+                    ImageViewer.CircleCaliperChanged -= OnImageViewerCircleCaliperChanged;
                     ImageViewer.SetFrame(null, false);
                     ImageViewer.Dispose();
                 }
@@ -85,6 +92,9 @@ namespace Veyora.Studio.Wpf.Controls
 
             ApplyLayoutMode();
             SyncDisplayFrame();
+            SyncOverlayRenderOptions();
+            SyncActiveRoiShape();
+            SyncActiveCircleCaliper();
         }
 
         private void DetachViewModel()
@@ -106,6 +116,110 @@ namespace Veyora.Studio.Wpf.Controls
             {
                 SyncDisplayFrame();
             }
+            else if (e.PropertyName == nameof(StudioWindowViewModel.OverlayRenderOptions))
+            {
+                SyncOverlayRenderOptions();
+            }
+            else if (e.PropertyName == nameof(StudioWindowViewModel.ActiveRoiShape))
+            {
+                SyncActiveRoiShape();
+            }
+            else if (e.PropertyName == nameof(StudioWindowViewModel.ActiveCircleCaliper))
+            {
+                SyncActiveCircleCaliper();
+            }
+        }
+
+        private void SyncOverlayRenderOptions()
+        {
+            if (ImageViewer == null)
+            {
+                return;
+            }
+
+            ImageViewer.OverlayRenderOptions = _viewModel != null
+                ? _viewModel.OverlayRenderOptions ?? CanvasOverlayRenderOptions.Default
+                : CanvasOverlayRenderOptions.Default;
+        }
+
+        private void SyncActiveRoiShape()
+        {
+            if (ImageViewer == null)
+            {
+                return;
+            }
+
+            RoiShape shape = _viewModel != null ? _viewModel.ActiveRoiShape : null;
+            _syncingCanvasFromViewModel = true;
+            try
+            {
+                if (shape == null)
+                {
+                    ImageViewer.ClearRois();
+                }
+                else
+                {
+                    ImageViewer.SetRois(new[] { shape });
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("同步编辑器 ROI 几何到画布失败：{0}", ex.Message);
+            }
+            finally
+            {
+                _syncingCanvasFromViewModel = false;
+            }
+        }
+
+        private void SyncActiveCircleCaliper()
+        {
+            if (ImageViewer == null)
+            {
+                return;
+            }
+
+            CircleCaliperHandleModel caliper = _viewModel != null ? _viewModel.ActiveCircleCaliper : null;
+            _syncingCanvasFromViewModel = true;
+            try
+            {
+                if (caliper == null)
+                {
+                    ImageViewer.ClearCircleCaliper();
+                }
+                else
+                {
+                    ImageViewer.SetCircleCaliper(caliper);
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("同步编辑器圆卡尺几何到画布失败：{0}", ex.Message);
+            }
+            finally
+            {
+                _syncingCanvasFromViewModel = false;
+            }
+        }
+
+        private void OnImageViewerRoiChanged(object sender, RoiChangedEventArgs e)
+        {
+            if (_syncingCanvasFromViewModel || _viewModel == null || e == null || e.Shape == null)
+            {
+                return;
+            }
+
+            _viewModel.NotifyCanvasRoiChanged(e.Shape);
+        }
+
+        private void OnImageViewerCircleCaliperChanged(object sender, CircleCaliperChangedEventArgs e)
+        {
+            if (_syncingCanvasFromViewModel || _viewModel == null || e == null || e.Caliper == null)
+            {
+                return;
+            }
+
+            _viewModel.NotifyCanvasCircleCaliperChanged(e.Caliper);
         }
 
         private void SyncDisplayFrame()

@@ -679,6 +679,11 @@ namespace Veyora.Studio.B1b.Tests
 
                 _inner.Dispose();
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>可控试算调试会话：支持正常直通、立即超时（返回 false）与门闸阻塞三种排空行为。</summary>
@@ -809,6 +814,11 @@ namespace Veyora.Studio.B1b.Tests
                 await gateTask.ConfigureAwait(false);
                 return await _inner.StopAndDrainAsync(timeoutMs).ConfigureAwait(false);
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
     }
 }

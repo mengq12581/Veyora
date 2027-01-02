@@ -415,11 +415,87 @@ namespace Veyora.Flow
         public bool Status { get; }
     }
 
-    /// <summary>创建区域节点参数。</summary>
+    /// <summary>轴对齐矩形参数（对齐旧 mIntRect1：Row1/Col1/Row2/Col2）。</summary>
+    public sealed class AxisAlignedRectParams
+    {
+        internal AxisAlignedRectParams(double row1, double column1, double row2, double column2)
+        {
+            Row1 = row1;
+            Column1 = column1;
+            Row2 = row2;
+            Column2 = column2;
+        }
+
+        public double Row1 { get; }
+
+        public double Column1 { get; }
+
+        public double Row2 { get; }
+
+        public double Column2 { get; }
+    }
+
+    /// <summary>圆环参数（对齐旧 mIntAnnulus：CenterX/CenterY/InnerRadius/OuterRadius）。</summary>
+    public sealed class AnnulusRoiParams
+    {
+        internal AnnulusRoiParams(double centerX, double centerY, double innerRadius, double outerRadius)
+        {
+            CenterX = centerX;
+            CenterY = centerY;
+            InnerRadius = innerRadius;
+            OuterRadius = outerRadius;
+        }
+
+        public double CenterX { get; }
+
+        public double CenterY { get; }
+
+        public double InnerRadius { get; }
+
+        public double OuterRadius { get; }
+    }
+
+    /// <summary>线段参数（对齐旧 mIntLine：StartRow/StartCol/EndRow/EndCol）。</summary>
+    public sealed class LineRoiParams
+    {
+        internal LineRoiParams(double startRow, double startColumn, double endRow, double endColumn)
+        {
+            StartRow = startRow;
+            StartColumn = startColumn;
+            EndRow = endRow;
+            EndColumn = endColumn;
+        }
+
+        public double StartRow { get; }
+
+        public double StartColumn { get; }
+
+        public double EndRow { get; }
+
+        public double EndColumn { get; }
+    }
+
+    /// <summary>点参数（对齐旧 mIntPoint：Row/Col）。</summary>
+    public sealed class PointRoiParams
+    {
+        internal PointRoiParams(double row, double column)
+        {
+            Row = row;
+            Column = column;
+        }
+
+        public double Row { get; }
+
+        public double Column { get; }
+    }
+
+    /// <summary>创建区域节点参数；mROIType：0=Rectangle2、1=Circle、2=Rectangle1、3=Annulus、4=Line、5=Point。</summary>
     public sealed class CreateRoiNodeParams
     {
         internal CreateRoiNodeParams(string imageLink, string coordLink, CircleSearchParams circle,
-            RotatedRectParams rectangle2, int roiType, bool cropImage, string centerXLink, string centerYLink)
+            RotatedRectParams rectangle2, int roiType, bool cropImage, string centerXLink, string centerYLink,
+            AxisAlignedRectParams rectangle1 = null, AnnulusRoiParams annulus = null,
+            LineRoiParams line = null, PointRoiParams point = null)
         {
             ImageLink = imageLink ?? string.Empty;
             CoordLink = coordLink ?? string.Empty;
@@ -429,6 +505,10 @@ namespace Veyora.Flow
             CropImage = cropImage;
             CenterXLink = centerXLink ?? string.Empty;
             CenterYLink = centerYLink ?? string.Empty;
+            Rectangle1 = rectangle1;
+            Annulus = annulus;
+            Line = line;
+            Point = point;
         }
 
         public string ImageLink { get; }
@@ -446,6 +526,18 @@ namespace Veyora.Flow
         public string CenterXLink { get; }
 
         public string CenterYLink { get; }
+
+        /// <summary>mROIType = 2 时的轴对齐矩形参数；其余类型为 null。</summary>
+        public AxisAlignedRectParams Rectangle1 { get; }
+
+        /// <summary>mROIType = 3 时的圆环参数；其余类型为 null。</summary>
+        public AnnulusRoiParams Annulus { get; }
+
+        /// <summary>mROIType = 4 时的线段参数；其余类型为 null。</summary>
+        public LineRoiParams Line { get; }
+
+        /// <summary>mROIType = 5 时的点参数；其余类型为 null。</summary>
+        public PointRoiParams Point { get; }
     }
 
     /// <summary>亮度检查节点参数。</summary>

@@ -1,0 +1,401 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.MeasureCircle.MeasureCircleOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             SnapsToDevicePixels="True"
+             ClipToBounds="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Generic.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="McSectionTitleStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Accent2}" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="McHintTextStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+
+      <Style x:Key="McCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FF1B2128" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8,10,10" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="McInlineLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="McReadOnlyValueStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="McCheckBoxStyle" TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Margin" Value="0,1,0,7" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <!-- ==================== 页签 1：基本参数（输入图像、位置修正选源、圆卡尺几何） ==================== -->
+    <StackPanel x:Name="BasicPanel" Margin="12,8,12,14">
+      <TextBlock Text="输入图像与位置修正" Style="{StaticResource McSectionTitleStyle}" />
+
+      <controls:ParameterFieldRow Label="输入图像链接"
+                                  FieldKey="mImages"
+                                  IsRequired="True"
+                                  HasError="{Binding ImageHasError}"
+                                  ValidationMessage="{Binding ImageErrorMessage}"
+                                  Margin="0,0,0,8">
+        <controls:DataLinkPickerBox x:Name="ImageLinkBox"
+                                    SelectedExpression="{Binding ImageLink, Mode=TwoWay}"
+                                    Candidates="{Binding ImageCandidates}"
+                                    ExpectedKinds="{Binding ExpectedImageKinds}"
+                                    IsReadOnly="{Binding IsReadOnly}"
+                                    DialogTitle="选择测圆输入图像链接" />
+      </controls:ParameterFieldRow>
+
+      <CheckBox x:Name="IsCorrectCheckBox"
+                Content="启用位置修正（m_IsCorrect）"
+                IsChecked="{Binding IsCorrect, Mode=TwoWay}"
+                IsEnabled="{Binding CanEdit}"
+                Style="{StaticResource McCheckBoxStyle}" />
+
+      <controls:ParameterFieldRow Label="位置修正链接"
+                                  ToolTip="位置修正链接（mCoordName）"
+                                  FieldKey="mCoordName"
+                                  HasError="{Binding CoordHasError}"
+                                  ValidationMessage="{Binding CoordErrorMessage}"
+                                  Margin="0,0,0,8">
+        <controls:DataLinkPickerBox x:Name="CoordLinkBox"
+                                    SelectedExpression="{Binding CoordLink, Mode=TwoWay}"
+                                    Candidates="{Binding CoordCandidates}"
+                                    ExpectedKinds="{Binding ExpectedPoseKinds}"
+                                    IsReadOnly="{Binding IsReadOnly}"
+                                    DialogTitle="选择位置修正位姿链接（Pose）" />
+      </controls:ParameterFieldRow>
+
+      <Border Style="{StaticResource McCardStyle}">
+        <StackPanel>
+          <TextBlock Text="圆卡尺几何（mIntCircle；坐标 px、角度 rad）"
+                     Style="{StaticResource McSectionTitleStyle}"
+                     Margin="0,0,0,6" />
+
+          <controls:ParameterFieldRow Label="圆心 X（CenterX）"
+                                      FieldKey="mIntCircle"
+                                      IsRequired="True"
+                                      UnitText="px"
+                                      HasError="{Binding CircleHasError}"
+                                      ValidationMessage="{Binding CircleErrorMessage}"
+                                      Margin="0,0,0,6">
+            <TextBox x:Name="CenterXBox"
+                     Text="{Binding CenterXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="圆心 Y（CenterY）"
+                                      FieldKey="CenterY"
+                                      IsRequired="True"
+                                      UnitText="px"
+                                      Margin="0,0,0,6">
+            <TextBox x:Name="CenterYBox"
+                     Text="{Binding CenterYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="半径（Radius）"
+                                      FieldKey="Radius"
+                                      IsRequired="True"
+                                      UnitText="px"
+                                      Margin="0,0,0,6">
+            <TextBox x:Name="RadiusBox"
+                     Text="{Binding RadiusText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="起始角（StartPhi）"
+                                      FieldKey="StartPhi"
+                                      UnitText="rad"
+                                      Margin="0,0,0,6">
+            <TextBox x:Name="StartPhiBox"
+                     Text="{Binding StartPhiRadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="终止角（EndPhi）"
+                                      FieldKey="EndPhi"
+                                      UnitText="rad"
+                                      Margin="0,0,0,6">
+            <TextBox x:Name="EndPhiBox"
+                     Text="{Binding EndPhiRadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="点序方向（PointOrder）" FieldKey="PointOrder" Margin="0,0,0,6">
+            <ComboBox x:Name="PointOrderCombo"
+                      ItemsSource="{Binding PointOrderOptions}"
+                      SelectedItem="{Binding PointOrder, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <Grid Margin="0,2,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="180" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="内径 max(0, Radius - Length1)" Style="{StaticResource McInlineLabelStyle}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+              <TextBlock x:Name="InnerRadiusTextBlock" Text="{Binding InnerRadiusText}" Style="{StaticResource McReadOnlyValueStyle}" />
+              <TextBlock Text=" px" Style="{StaticResource McInlineLabelStyle}" />
+            </StackPanel>
+          </Grid>
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="180" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="外径 Radius + Length1" Style="{StaticResource McInlineLabelStyle}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+              <TextBlock x:Name="OuterRadiusTextBlock" Text="{Binding OuterRadiusText}" Style="{StaticResource McReadOnlyValueStyle}" />
+              <TextBlock Text=" px" Style="{StaticResource McInlineLabelStyle}" />
+            </StackPanel>
+          </Grid>
+
+          <CheckBox x:Name="CircleStatusCheckBox"
+                    Content="初始圆示教有效（Status，仅保留展示，不参与运行判定）"
+                    IsChecked="{Binding CircleStatus, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}"
+                    Style="{StaticResource McCheckBoxStyle}" />
+
+          <controls:ParameterFieldRow Label="类型（Type）" FieldKey="Type" Margin="0,0,0,6">
+            <TextBox x:Name="CircleTypeBox"
+                     Text="{Binding CircleType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+          <controls:ParameterFieldRow Label="颜色（Color）" FieldKey="Color">
+            <TextBox x:Name="CircleColorBox"
+                     Text="{Binding CircleColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- ==================== 页签 2：卡尺参数与试算拟合结果只读区 ==================== -->
+    <StackPanel x:Name="CaliperPanel" Margin="12,8,12,14" Visibility="Collapsed">
+      <TextBlock Text="卡尺测量参数（mMeasInfo）" Style="{StaticResource McSectionTitleStyle}" />
+
+      <controls:ParameterFieldRow Label="径向半长（Length1）"
+                                  FieldKey="mMeasInfo"
+                                  IsRequired="True"
+                                  UnitText="px"
+                                  HasError="{Binding CaliperHasError}"
+                                  ValidationMessage="{Binding CaliperErrorMessage}"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="Length1Box"
+                 Text="{Binding Length1Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <controls:ParameterFieldRow Label="切向半宽（Length2）"
+                                  FieldKey="Length2"
+                                  IsRequired="True"
+                                  UnitText="px"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="Length2Box"
+                 Text="{Binding Length2Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <controls:ParameterFieldRow Label="卡尺间距（MeasDis）"
+                                  FieldKey="MeasDis"
+                                  UnitText="px"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="MeasDisBox"
+                 Text="{Binding MeasDisText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <controls:ParameterFieldRow Label="极性/平滑索引（PointsOrder）"
+                                  FieldKey="PointsOrder"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="PointsOrderBox"
+                 Text="{Binding PointsOrderText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <controls:ParameterFieldRow Label="边缘阈值（Threshold）"
+                                  FieldKey="Threshold"
+                                  Margin="0,0,0,8">
+        <TextBox x:Name="ThresholdBox"
+                 Text="{Binding ThresholdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanEdit}" />
+      </controls:ParameterFieldRow>
+
+      <TextBlock Text="Length1 / Length2 必须大于 0；MeasDis / Threshold 不小于 0；PointsOrder 为不小于 0 的整数。内径 = max(0, Radius - Length1)，外径 = Radius + Length1。"
+                 Style="{StaticResource McHintTextStyle}" />
+
+      <Border x:Name="TrialResultCard" Style="{StaticResource McCardStyle}">
+        <StackPanel>
+          <DockPanel LastChildFill="False" Margin="0,0,0,6">
+            <TextBlock DockPanel.Dock="Left"
+                       Text="试算拟合结果（只读）"
+                       Style="{StaticResource McSectionTitleStyle}"
+                       Margin="0" />
+            <TextBlock x:Name="TrialStatusTextBlock"
+                       DockPanel.Dock="Right"
+                       Text="{Binding TrialStatusText}"
+                       FontSize="10.5"
+                       Foreground="{StaticResource Studio.Brush.Text2}"
+                       VerticalAlignment="Center" />
+          </DockPanel>
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="150" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="52" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="圆心 X（CenterX）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+            <TextBlock x:Name="TrialCenterXTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding TrialCenterXText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="px" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="圆心 Y（CenterY）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+            <TextBlock x:Name="TrialCenterYTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding TrialCenterYText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="px" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="半径（Radius）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+            <TextBlock x:Name="TrialRadiusTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding TrialRadiusText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="px" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="未拟合（IsNoFit）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+            <TextBlock x:Name="TrialIsNoFitTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding TrialIsNoFitText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="边缘点数（EdgePointCount）" Style="{StaticResource McInlineLabelStyle}" />
+            <TextBlock x:Name="TrialEdgePointCountTextBlock" Grid.Row="4" Grid.Column="1" Text="{Binding TrialEdgePointCountText}" Style="{StaticResource McReadOnlyValueStyle}" />
+          </Grid>
+          <TextBlock Text="{Binding TrialElapsedText}"
+                     FontFamily="Consolas"
+                     FontSize="10"
+                     Foreground="{StaticResource Studio.Brush.Text3}"
+                     Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- ==================== 页签 3：结果显示配置（仅渲染层重绘，绝不跑算子/写历史） ==================== -->
+    <StackPanel x:Name="DisplayPanel" Margin="12,8,12,14" Visibility="Collapsed">
+      <TextBlock Text="图层显隐（6 图层眼睛开关，默认全开）" Style="{StaticResource McSectionTitleStyle}" />
+
+      <controls:ParameterFieldRow Label="结果显示配置（mDisplayOverlay）"
+                                  FieldKey="mDisplayOverlay"
+                                  HasError="{Binding DisplayHasError}"
+                                  ValidationMessage="{Binding DisplayErrorMessage}"
+                                  Margin="0,0,0,8">
+        <UniformGrid Columns="2">
+          <CheckBox x:Name="ShowSearchRoiCheckBox" Content="搜索圆 / 区域（SearchRoi）" IsChecked="{Binding ShowSearchRoi, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Style="{StaticResource McCheckBoxStyle}" />
+          <CheckBox x:Name="ShowCaliperCheckBox" Content="卡尺（Caliper）" IsChecked="{Binding ShowCaliper, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Style="{StaticResource McCheckBoxStyle}" />
+          <CheckBox x:Name="ShowFeaturePointCheckBox" Content="特征点（FeaturePoint）" IsChecked="{Binding ShowFeaturePoint, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Style="{StaticResource McCheckBoxStyle}" />
+          <CheckBox x:Name="ShowResultContourCheckBox" Content="结果轮廓（ResultContour）" IsChecked="{Binding ShowResultContour, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Style="{StaticResource McCheckBoxStyle}" />
+          <CheckBox x:Name="ShowReferenceDatumCheckBox" Content="参考基准（ReferenceDatum）" IsChecked="{Binding ShowReferenceDatum, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Style="{StaticResource McCheckBoxStyle}" />
+          <CheckBox x:Name="ShowAnnotationCheckBox" Content="文本标注（Annotation）" IsChecked="{Binding ShowAnnotation, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Style="{StaticResource McCheckBoxStyle}" />
+        </UniformGrid>
+      </controls:ParameterFieldRow>
+
+      <Border Style="{StaticResource McCardStyle}">
+        <StackPanel>
+          <TextBlock Text="样式覆写" Style="{StaticResource McSectionTitleStyle}" Margin="0,0,0,6" />
+          <controls:ParameterFieldRow Label="OK 颜色（十六进制）" FieldKey="OkColor" Margin="0,0,0,6">
+            <TextBox x:Name="OkColorBox"
+                     Text="{Binding OkColorHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+          <controls:ParameterFieldRow Label="NG 颜色（十六进制）" FieldKey="NgColor" Margin="0,0,0,6">
+            <TextBox x:Name="NgColorBox"
+                     Text="{Binding NgColorHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+          <controls:ParameterFieldRow Label="线宽覆写" FieldKey="LineWidthPx" UnitText="px" Margin="0,0,0,6">
+            <TextBox x:Name="LineWidthBox"
+                     Text="{Binding LineWidthPxText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+          <controls:ParameterFieldRow Label="字号覆写" FieldKey="FontSizePt" UnitText="pt">
+            <TextBox x:Name="FontSizeBox"
+                     Text="{Binding FontSizePtText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource McCardStyle}">
+        <StackPanel>
+          <TextBlock Text="动态文本标注（DisplayOverlay 阶段，支持自绑定当前节点中心）" Style="{StaticResource McSectionTitleStyle}" Margin="0,0,0,6" />
+
+          <controls:ParameterFieldRow Label="文本 X 锚点（TextAnchorX）"
+                                      FieldKey="TextAnchorX"
+                                      Margin="0,0,0,8">
+            <controls:DataLinkPickerBox x:Name="TextAnchorXBox"
+                                        SelectedExpression="{Binding TextAnchorX, Mode=TwoWay}"
+                                        Candidates="{Binding TextAnchorXCandidates}"
+                                        ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                        IsReadOnly="{Binding IsReadOnly}"
+                                        DialogTitle="选择文本 X 锚点（DisplayOverlay 阶段）" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="文本 Y 锚点（TextAnchorY）"
+                                      FieldKey="TextAnchorY"
+                                      Margin="0,0,0,8">
+            <controls:DataLinkPickerBox x:Name="TextAnchorYBox"
+                                        SelectedExpression="{Binding TextAnchorY, Mode=TwoWay}"
+                                        Candidates="{Binding TextAnchorYCandidates}"
+                                        ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                        IsReadOnly="{Binding IsReadOnly}"
+                                        DialogTitle="选择文本 Y 锚点（DisplayOverlay 阶段）" />
+          </controls:ParameterFieldRow>
+
+          <controls:ParameterFieldRow Label="文本模板（TextTemplate）"
+                                      FieldKey="TextTemplate"
+                                      Margin="0,0,0,8">
+            <TextBox x:Name="TextTemplateBox"
+                     Text="{Binding TextTemplate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEdit}" />
+          </controls:ParameterFieldRow>
+
+          <TextBlock x:Name="DisplayOverlayPhaseHintTextBlock"
+                     Text="{Binding DisplayOverlayPhaseHint}"
+                     Style="{StaticResource McHintTextStyle}"
+                     Margin="0,0,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

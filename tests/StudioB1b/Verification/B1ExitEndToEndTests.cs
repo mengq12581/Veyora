@@ -280,6 +280,11 @@ namespace Veyora.StudioB1b.Verification
             {
                 _inner.Dispose();
             }
+            public bool InvalidateModelCache(string path)
+            {
+                return false;
+            }
+
         }
 
         /// <summary>可注入闸门阻止/取消的异步工程网关装饰器：委托真实网关，仅用于验证 UI 忙碌态与取消零污染。</summary>

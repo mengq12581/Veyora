@@ -413,6 +413,50 @@ namespace Veyora.Flow
                     }
                 }
 
+                AxisAlignedRectParams rectangle1 = null;
+                JToken rect1Token;
+                if (reader.TryGetToken(new[] { "mIntRect1", "rectangle1", "rect1" }, out rect1Token))
+                {
+                    JObject rect1Object = ParameterReader.AsObject(rect1Token, "mIntRect1");
+                    if (rect1Object != null)
+                    {
+                        rectangle1 = ParseAxisAlignedRect(rect1Object);
+                    }
+                }
+
+                AnnulusRoiParams annulus = null;
+                JToken annulusToken;
+                if (reader.TryGetToken(new[] { "mIntAnnulus", "annulus" }, out annulusToken))
+                {
+                    JObject annulusObject = ParameterReader.AsObject(annulusToken, "mIntAnnulus");
+                    if (annulusObject != null)
+                    {
+                        annulus = ParseAnnulus(annulusObject);
+                    }
+                }
+
+                LineRoiParams line = null;
+                JToken lineToken;
+                if (reader.TryGetToken(new[] { "mIntLine", "line" }, out lineToken))
+                {
+                    JObject lineObject = ParameterReader.AsObject(lineToken, "mIntLine");
+                    if (lineObject != null)
+                    {
+                        line = ParseLineRoi(lineObject);
+                    }
+                }
+
+                PointRoiParams point = null;
+                JToken pointToken;
+                if (reader.TryGetToken(new[] { "mIntPoint", "point" }, out pointToken))
+                {
+                    JObject pointObject = ParameterReader.AsObject(pointToken, "mIntPoint");
+                    if (pointObject != null)
+                    {
+                        point = ParsePointRoi(pointObject);
+                    }
+                }
+
                 var result = new CreateRoiNodeParams(
                     reader.ReadString(new[] { "mImages", "image", "source" }, string.Empty),
                     reader.ReadString(new[] { "mCoordName", "coord", "coordName" }, string.Empty),
@@ -421,7 +465,11 @@ namespace Veyora.Flow
                     reader.ReadInt(new[] { "mROIType", "roiType" }, 0),
                     reader.ReadBool(new[] { "mCropImage", "cropImage" }, false),
                     reader.ReadString(new[] { "mCentreX", "centerX", "centreX" }, string.Empty),
-                    reader.ReadString(new[] { "mCentreY", "centerY", "centreY" }, string.Empty));
+                    reader.ReadString(new[] { "mCentreY", "centerY", "centreY" }, string.Empty),
+                    rectangle1,
+                    annulus,
+                    line,
+                    point);
                 return OperationResult<CreateRoiNodeParams>.Ok(result);
             }
             catch (Exception ex)
@@ -893,6 +941,40 @@ namespace Veyora.Flow
                 ParameterReader.NestedDouble(obj, new[] { "Length1", "length1" }, 0.0),
                 ParameterReader.NestedDouble(obj, new[] { "Length2", "length2" }, 0.0),
                 ParameterReader.NestedBool(obj, new[] { "Status", "status" }, false));
+        }
+
+        private static AxisAlignedRectParams ParseAxisAlignedRect(JObject obj)
+        {
+            return new AxisAlignedRectParams(
+                ParameterReader.NestedDouble(obj, new[] { "Row1", "row1" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "Col1", "col1", "Column1", "column1" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "Row2", "row2" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "Col2", "col2", "Column2", "column2" }, 0.0));
+        }
+
+        private static AnnulusRoiParams ParseAnnulus(JObject obj)
+        {
+            return new AnnulusRoiParams(
+                ParameterReader.NestedDouble(obj, new[] { "CenterX", "centerX" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "CenterY", "centerY" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "InnerRadius", "innerRadius" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "OuterRadius", "outerRadius" }, 0.0));
+        }
+
+        private static LineRoiParams ParseLineRoi(JObject obj)
+        {
+            return new LineRoiParams(
+                ParameterReader.NestedDouble(obj, new[] { "StartRow", "startRow" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "StartCol", "startCol", "StartColumn", "startColumn" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "EndRow", "endRow" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "EndCol", "endCol", "EndColumn", "endColumn" }, 0.0));
+        }
+
+        private static PointRoiParams ParsePointRoi(JObject obj)
+        {
+            return new PointRoiParams(
+                ParameterReader.NestedDouble(obj, new[] { "Row", "row" }, 0.0),
+                ParameterReader.NestedDouble(obj, new[] { "Col", "col", "Column", "column" }, 0.0));
         }
 
         private static IReadOnlyList<MatchingRoiParams> ParseRoiDictionary(JObject roiObject)
