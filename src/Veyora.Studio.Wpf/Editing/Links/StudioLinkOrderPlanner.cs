@@ -6,6 +6,7 @@ using System.IO;
 using Newtonsoft.Json.Linq;
 
 using Veyora.Flow;
+using Veyora.Studio.Wpf.Services;
 
 namespace Veyora.Studio.Wpf.Editing.Links
 {
@@ -79,7 +80,7 @@ namespace Veyora.Studio.Wpf.Editing.Links
             {
                 return Reject(
                     StudioLinkErrorCodes.UnsupportedExtensionData,
-                    "工程含 studio.layout 之外的顶层扩展键（" + string.Join("、", unsupportedExtensionKeys)
+                    "工程含 studio.layout / studio.comms 之外的顶层扩展键（" + string.Join("、", unsupportedExtensionKeys)
                         + "），可能包含无法结构化扫描的节点引用，拒绝连线重排。");
             }
 
@@ -235,7 +236,7 @@ namespace Veyora.Studio.Wpf.Editing.Links
 
             foreach (KeyValuePair<string, JToken> pair in document.Extensions)
             {
-                if (!string.Equals(pair.Key, StudioLayoutService.ExtensionKey, StringComparison.Ordinal))
+                if (!StudioKnownExtensionKeys.IsKnownStudioKey(pair.Key))
                 {
                     keys.Add(pair.Key ?? string.Empty);
                 }

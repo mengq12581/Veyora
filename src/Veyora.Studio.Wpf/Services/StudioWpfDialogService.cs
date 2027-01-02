@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -7,6 +8,10 @@ using System.Windows.Interop;
 
 using Microsoft.Win32;
 
+using Newtonsoft.Json.Linq;
+
+using Veyora.Flow;
+using Veyora.Studio.Wpf.Managers;
 using Veyora.Studio.Wpf.Views;
 
 namespace Veyora.Studio.Wpf.Services
@@ -239,6 +244,69 @@ namespace Veyora.Studio.Wpf.Services
                     Marshal.FreeHGlobal(browseInfo.CallbackParam);
                 }
             }
+        }
+
+        /// <inheritdoc />
+        public bool ShowCameraManager(CameraManagerRequest request, out IReadOnlyList<ProjectCameraConfig> updatedCameras)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            var dialog = new CameraManagerDialog(request);
+            AttachOwner(dialog);
+            bool? accepted = dialog.ShowDialog();
+            if (accepted == true && dialog.Accepted && dialog.ResultCameras != null)
+            {
+                updatedCameras = dialog.ResultCameras;
+                return true;
+            }
+
+            updatedCameras = null;
+            return false;
+        }
+
+        /// <inheritdoc />
+        public bool ShowCommsManager(CommsManagerRequest request, out JObject updatedCommsExtension)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            var dialog = new CommsManagerDialog(request);
+            AttachOwner(dialog);
+            bool? accepted = dialog.ShowDialog();
+            if (accepted == true && dialog.Accepted && dialog.ResultExtension != null)
+            {
+                updatedCommsExtension = dialog.ResultExtension;
+                return true;
+            }
+
+            updatedCommsExtension = null;
+            return false;
+        }
+
+        /// <inheritdoc />
+        public bool ShowVariableManager(VariableManagerRequest request, out VariableTableSnapshot updatedVariables)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            var dialog = new VariableManagerDialog(request);
+            AttachOwner(dialog);
+            bool? accepted = dialog.ShowDialog();
+            if (accepted == true && dialog.Accepted && dialog.ResultVariables != null)
+            {
+                updatedVariables = dialog.ResultVariables;
+                return true;
+            }
+
+            updatedVariables = null;
+            return false;
         }
 
         private IntPtr ResolveOwnerHandle()

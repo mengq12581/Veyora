@@ -1,0 +1,162 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.MeasureCalib.MeasureCalibOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             SnapsToDevicePixels="True"
+             ClipToBounds="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Generic.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="McSectionTitleStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Accent2}" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="McHintTextStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+
+      <Style x:Key="McCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FF1B2128" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8,10,10" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="McInlineLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="McReadOnlyValueStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <ScrollViewer x:Name="BasicScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+      <StackPanel x:Name="BasicPanel" Margin="12,8,12,14">
+        <TextBlock Text="标定图像与标定板参数" Style="{StaticResource McSectionTitleStyle}" />
+
+        <controls:ParameterFieldRow Label="输入标定板图像链接"
+                                    FieldKey="mImages"
+                                    IsRequired="True"
+                                    HasError="{Binding ImageHasError}"
+                                    ValidationMessage="{Binding ImageErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:DataLinkPickerBox x:Name="ImageLinkBox"
+                                      SelectedExpression="{Binding ImageLink, Mode=TwoWay}"
+                                      Candidates="{Binding ImageCandidates}"
+                                      ExpectedKinds="{Binding ExpectedImageKinds}"
+                                      IsReadOnly="{Binding IsReadOnly}"
+                                      DialogTitle="选择测量标定输入图像链接" />
+        </controls:ParameterFieldRow>
+
+        <TextBlock Text="标定板类型（BoardType）" Style="{StaticResource McInlineLabelStyle}" Margin="0,2,0,4" />
+        <controls:ParameterFieldRow Label="标定板类型"
+                                    FieldKey="BoardType"
+                                    UnitText="枚举"
+                                    HasError="{Binding BoardTypeHasError}"
+                                    ValidationMessage="{Binding BoardTypeErrorMessage}"
+                                    Margin="0,0,0,4">
+          <TextBox x:Name="BoardTypeBox"
+                   Text="{Binding BoardTypeText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   IsEnabled="{Binding CanEdit}" />
+        </controls:ParameterFieldRow>
+        <TextBlock x:Name="BoardTypeHintText" Text="{Binding BoardTypeHint}" Style="{StaticResource McHintTextStyle}" />
+
+        <controls:ParameterFieldRow Label="灰度阈值（Threshold）"
+                                    FieldKey="Threshold"
+                                    UnitText="灰度"
+                                    HasError="{Binding ThresholdHasError}"
+                                    ValidationMessage="{Binding ThresholdErrorMessage}"
+                                    Margin="0,0,0,4">
+          <TextBox x:Name="ThresholdBox"
+                   Text="{Binding ThresholdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   IsEnabled="{Binding CanEdit}" />
+        </controls:ParameterFieldRow>
+
+        <controls:ParameterFieldRow Label="圆孔中心间距（Distance）"
+                                    FieldKey="Distance"
+                                    UnitText="mm"
+                                    HasError="{Binding DistanceHasError}"
+                                    ValidationMessage="{Binding DistanceErrorMessage}"
+                                    Margin="0,0,0,4">
+          <TextBox x:Name="DistanceBox"
+                   Text="{Binding DistanceText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   IsEnabled="{Binding CanEdit}" />
+        </controls:ParameterFieldRow>
+        <TextBlock x:Name="ThresholdDistanceHintText" Text="{Binding ThresholdAndDistanceHint}" Style="{StaticResource McHintTextStyle}" />
+
+        <Border x:Name="TrialSummaryCard" Style="{StaticResource McCardStyle}">
+          <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left"
+                         Text="试算结果摘要（只读）"
+                         Style="{StaticResource McSectionTitleStyle}"
+                         Margin="0" />
+              <TextBlock x:Name="TrialStatusTextBlock"
+                         DockPanel.Dock="Right"
+                         Text="{Binding TrialStatusText}"
+                         FontSize="10.5"
+                         Foreground="{StaticResource Studio.Brush.Text2}"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="60" />
+              </Grid.ColumnDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="ScaleX（X 比例）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="ScaleXTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding ScaleXText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="mm/px" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="ScaleY（Y 比例）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="ScaleYTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding ScaleYText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="mm/px" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Rms（均方根误差）" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="RmsTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding RmsText}" Style="{StaticResource McReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="px" Style="{StaticResource McInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="ValidDotCount（有效点数）" Style="{StaticResource McInlineLabelStyle}" />
+              <TextBlock x:Name="ValidDotCountTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding ValidDotCountText}" Style="{StaticResource McReadOnlyValueStyle}" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="个" Style="{StaticResource McInlineLabelStyle}" />
+            </Grid>
+            <TextBlock Text="{Binding TrialElapsedText}"
+                       FontFamily="Consolas"
+                       FontSize="10"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

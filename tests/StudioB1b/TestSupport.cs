@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 
 using Veyora.Flow;
 using Veyora.Platform.Projects;
+using Veyora.Studio.Wpf.Managers;
 using Veyora.Studio.Wpf.Services;
 
 namespace Veyora.Studio.B1b.Tests
@@ -325,6 +326,24 @@ namespace Veyora.Studio.B1b.Tests
 
         public List<string> DiscardEditorDraftRequests { get; } = new List<string>();
 
+        public List<CameraManagerRequest> CameraManagerRequests { get; } = new List<CameraManagerRequest>();
+
+        public Queue<IReadOnlyList<ProjectCameraConfig>> CameraManagerResults { get; } = new Queue<IReadOnlyList<ProjectCameraConfig>>();
+
+        public Func<CameraManagerRequest, IReadOnlyList<ProjectCameraConfig>> CameraManagerHandler { get; set; }
+
+        public List<CommsManagerRequest> CommsManagerRequests { get; } = new List<CommsManagerRequest>();
+
+        public Queue<JObject> CommsManagerResults { get; } = new Queue<JObject>();
+
+        public Func<CommsManagerRequest, JObject> CommsManagerHandler { get; set; }
+
+        public List<VariableManagerRequest> VariableManagerRequests { get; } = new List<VariableManagerRequest>();
+
+        public Queue<VariableTableSnapshot> VariableManagerResults { get; } = new Queue<VariableTableSnapshot>();
+
+        public Func<VariableManagerRequest, VariableTableSnapshot> VariableManagerHandler { get; set; }
+
         public int OpenDialogRequests { get; private set; }
 
         public int ImportDialogRequests { get; private set; }
@@ -406,6 +425,63 @@ namespace Veyora.Studio.B1b.Tests
         {
             FolderDialogRequests.Add(initialDirectory ?? string.Empty);
             return FolderPaths.Count > 0 ? FolderPaths.Dequeue() : null;
+        }
+
+        public bool ShowCameraManager(CameraManagerRequest request, out IReadOnlyList<ProjectCameraConfig> updatedCameras)
+        {
+            CameraManagerRequests.Add(request);
+            if (CameraManagerHandler != null)
+            {
+                updatedCameras = CameraManagerHandler(request);
+                return updatedCameras != null;
+            }
+
+            if (CameraManagerResults.Count > 0)
+            {
+                updatedCameras = CameraManagerResults.Dequeue();
+                return updatedCameras != null;
+            }
+
+            updatedCameras = null;
+            return false;
+        }
+
+        public bool ShowCommsManager(CommsManagerRequest request, out JObject updatedCommsExtension)
+        {
+            CommsManagerRequests.Add(request);
+            if (CommsManagerHandler != null)
+            {
+                updatedCommsExtension = CommsManagerHandler(request);
+                return updatedCommsExtension != null;
+            }
+
+            if (CommsManagerResults.Count > 0)
+            {
+                updatedCommsExtension = CommsManagerResults.Dequeue();
+                return updatedCommsExtension != null;
+            }
+
+            updatedCommsExtension = null;
+            return false;
+        }
+
+        public bool ShowVariableManager(VariableManagerRequest request, out VariableTableSnapshot updatedVariables)
+        {
+            VariableManagerRequests.Add(request);
+            if (VariableManagerHandler != null)
+            {
+                updatedVariables = VariableManagerHandler(request);
+                return updatedVariables != null;
+            }
+
+            if (VariableManagerResults.Count > 0)
+            {
+                updatedVariables = VariableManagerResults.Dequeue();
+                return updatedVariables != null;
+            }
+
+            updatedVariables = null;
+            return false;
         }
     }
 

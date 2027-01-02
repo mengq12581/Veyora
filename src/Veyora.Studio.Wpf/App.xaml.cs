@@ -33,7 +33,8 @@ namespace Veyora.Studio.Wpf
             {
                 PickImageFile = initialDirectory => dialogs.ShowOpenImageFileDialog(initialDirectory),
                 PickFolder = initialDirectory => dialogs.ShowSelectFolderDialog(initialDirectory),
-                MatchingService = new MatchingService()
+                MatchingService = new MatchingService(),
+                NinePointCalibrationService = new NinePointCalibrationService()
             };
             OperatorEditorFactoryRegistry factoryRegistry = StudioAppComposition.CreateOperatorEditorFactoryRegistry(bindings);
             bindings.PreviewFrameProvider = () =>
@@ -81,6 +82,7 @@ namespace Veyora.Studio.Wpf
                     viewModel.ApplyCreateRoiDraftRoi(shape);
                 }
             };
+            bindings.FlowVariableNamesProvider = () => viewModel != null ? viewModel.GetCurrentFlowVariableNames() : null;
             viewModel = new StudioWindowViewModel(_gateway, dialogs, descriptors, _debugSession, null, factoryRegistry);
             // 工作台主窗口与视图模型复用同一份真实平台工具目录，拖入创建节点的默认参数与左侧工具箱完全同源。
             var window = new MainWindow(viewModel, new ToolNodeCreationService(descriptors));

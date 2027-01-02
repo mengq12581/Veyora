@@ -73,12 +73,14 @@ namespace Veyora.Studio.B1b.Tests
                     AssertOperatorOpens(h, "测圆0", typeof(MeasureCircleOperatorEditorViewModel), new[] { "basic", "caliper", "display" });
                     AssertOperatorOpens(h, "创建ROI0", typeof(CreateRoiOperatorEditorViewModel), new[] { "basic", "geometry" });
 
-                    // 未注册专用工厂的 Delay 节点仍应优雅降级为只读兜底视图。
-                    FlowNodeViewModel delayNode = h.NodeByName("延时0");
-                    h.Vm.OpenNodeParametersCommand.Execute(delayNode);
-                    var delayHost = h.Vm.ActiveEditorHost as StudioOperatorEditorHostViewModel;
-                    Assert.IsNotNull(delayHost);
-                    Assert.IsTrue(delayHost.IsReadOnlyFallback, "未注册工厂的延时工具必须优雅降级为只读兜底视图");
+                    // B-2b 完成后 15 个内置工具均已有正式编辑器；使用未注册的自定义工具标识验证优雅降级只读兜底。
+                    string unregisteredPath = h.CreateSingleUnregisteredToolProjectFile("b2a-e2e-01-unregistered.VY", "custom.unregistered.tool");
+                    h.OpenCleanProject(unregisteredPath);
+                    FlowNodeViewModel customNode = h.NodeByName("未注册工具0");
+                    h.Vm.OpenNodeParametersCommand.Execute(customNode);
+                    var customHost = h.Vm.ActiveEditorHost as StudioOperatorEditorHostViewModel;
+                    Assert.IsNotNull(customHost);
+                    Assert.IsTrue(customHost.IsReadOnlyFallback, "未注册工厂的自定义工具必须优雅降级为只读兜底视图");
                     Assert.IsTrue(h.Vm.RequestCloseActiveEditor());
                 }
             });
@@ -1254,6 +1256,32 @@ namespace Veyora.Studio.B1b.Tests
                         }
                     });
                     seed.Save(reopened, targetPath);
+                }
+
+                return targetPath;
+            }
+
+            public string CreateSingleUnregisteredToolProjectFile(string fileName, string customToolTypeId)
+            {
+                string targetPath = Path.Combine(WorkDirectory, fileName);
+                string seedDir = Path.Combine(WorkDirectory, "seed-unreg-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+                Directory.CreateDirectory(seedDir);
+                using (var seed = new StudioProjectSessionGateway(StudioTestEnv.NewOptions(seedDir)))
+                {
+                    StudioProjectSessionData created = seed.CreateNew();
+                    ProjectFlow<JObject> flow = created.Document.Flows[0];
+                    flow.Nodes.Add(new ProjectNode
+                    {
+                        Id = "n_custom",
+                        Name = "未注册工具0",
+                        ToolTypeId = customToolTypeId,
+                        IsEnabled = true,
+                        Parameters = new JObject
+                        {
+                            ["note"] = "unregistered-fallback-check"
+                        }
+                    });
+                    seed.Save(created, targetPath);
                 }
 
                 return targetPath;

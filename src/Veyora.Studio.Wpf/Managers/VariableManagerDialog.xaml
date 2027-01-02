@@ -1,0 +1,383 @@
+<dialogs:VeyoraDialogWindow x:Class="Veyora.Studio.Wpf.Managers.VariableManagerDialog"
+                            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                            xmlns:dialogs="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+                            xmlns:controls="clr-namespace:Veyora.Studio.Wpf.Controls"
+                            xmlns:managers="clr-namespace:Veyora.Studio.Wpf.Managers"
+                            Title="变量管理"
+                            Width="940"
+                            Height="640"
+                            ConfirmText="保存并确定"
+                            CancelText="取消"
+                            ConfirmOnEnter="False"
+                            CancelOnEscape="True"
+                            Foreground="{DynamicResource Brush.Text.Primary}"
+                            FontFamily="{DynamicResource Font.Family.Ui}"
+                            FontSize="12">
+  <dialogs:VeyoraDialogWindow.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/StudioTheme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="VariableManager.FieldLabel" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,10,0" />
+      </Style>
+      <Style x:Key="VariableManager.HintText" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+      </Style>
+    </ResourceDictionary>
+  </dialogs:VeyoraDialogWindow.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- 顶部提示条 -->
+    <Border Grid.Row="0"
+            Background="{StaticResource Studio.Brush.CyanDim}"
+            BorderBrush="{StaticResource Studio.Brush.Line}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="10,7"
+            Margin="0,0,0,10">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <controls:StudioIcon Grid.Column="0"
+                             IconKey="Data"
+                             Width="15"
+                             Height="15"
+                             Foreground="{StaticResource Studio.Brush.Cyan}"
+                             VerticalAlignment="Center"
+                             Margin="0,0,8,0" />
+        <TextBlock Grid.Column="1"
+                   Text="{Binding NoticeText}"
+                   Foreground="{StaticResource Studio.Brush.Text2}"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- 主体：左侧变量列表 + 右侧变量属性与引用影响 -->
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="290" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- 左侧变量列表 -->
+      <Border Grid.Column="0"
+              Background="{StaticResource Studio.Brush.PaneBody}"
+              BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="10">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Grid.Row="0"
+                     Text="{Binding ListSummaryText}"
+                     Foreground="{StaticResource Studio.Brush.Text2}"
+                     FontWeight="SemiBold"
+                     Margin="0,0,0,8" />
+          <ListBox x:Name="VariableList"
+                   Grid.Row="1"
+                   ItemsSource="{Binding Variables}"
+                   SelectedItem="{Binding SelectedVariable, Mode=TwoWay}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="{x:Type managers:VariableRowViewModel}">
+                <Grid Margin="2,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding DisplayName}"
+                               Foreground="{StaticResource Studio.Brush.Text}"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding TypeBadgeText}"
+                               Foreground="{StaticResource Studio.Brush.Text3}"
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{StaticResource Studio.Brush.TagBg}"
+                          CornerRadius="8"
+                          Padding="7,2"
+                          VerticalAlignment="Center"
+                          Margin="6,0,0,0">
+                    <TextBlock Text="{Binding ReferenceBadgeText}" FontSize="10.5">
+                      <TextBlock.Style>
+                        <Style TargetType="{x:Type TextBlock}">
+                          <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsReferenced}" Value="True">
+                              <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Warn}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button x:Name="AddVariableButton"
+                    Content="新增变量"
+                    Command="{Binding AddVariableCommand}"
+                    Style="{StaticResource Studio.DialogButtonStyle}" />
+            <Button x:Name="RemoveVariableButton"
+                    Content="删除选中"
+                    Margin="8,0,0,0"
+                    Command="{Binding RemoveVariableCommand}"
+                    Style="{StaticResource Studio.DialogButtonStyle}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 右侧变量属性与引用影响 -->
+      <Border Grid.Column="2"
+              Background="{StaticResource Studio.Brush.PaneBody}"
+              BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="14,12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel IsEnabled="{Binding IsEditorEnabled}">
+            <TextBlock Text="变量属性"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource Studio.Brush.Text}" />
+            <TextBlock Text="选择左侧变量后编辑名称、类型与默认值；修改仅在点击「保存并确定」后生效。"
+                       Style="{StaticResource VariableManager.HintText}"
+                       Margin="0,3,0,10" />
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="变量名 (name)" Style="{StaticResource VariableManager.FieldLabel}" Margin="0,8,10,8" />
+              <TextBox x:Name="VariableNameBox"
+                       Grid.Row="0" Grid.Column="1"
+                       MinHeight="30"
+                       Padding="8,4"
+                       Margin="0,4"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding SelectedVariable.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="变量类型 (type)" Style="{StaticResource VariableManager.FieldLabel}" Margin="0,8,10,8" />
+              <ComboBox x:Name="VariableTypeBox"
+                        Grid.Row="1" Grid.Column="1"
+                        Height="30"
+                        Margin="0,4"
+                        ItemsSource="{Binding TypeOptions}"
+                        DisplayMemberPath="DisplayName"
+                        SelectedItem="{Binding SelectedVariable.SelectedType, Mode=TwoWay}" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="默认值 (value)" Style="{StaticResource VariableManager.FieldLabel}" Margin="0,8,10,8" />
+              <TextBox x:Name="VariableDefaultBox"
+                       Grid.Row="2" Grid.Column="1"
+                       MinHeight="30"
+                       Padding="8,4"
+                       Margin="0,4"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding SelectedVariable.DefaultValueText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <TextBlock Text="默认值要求：" Style="{StaticResource VariableManager.HintText}" />
+              <TextBlock Text="{Binding SelectedVariable.DefaultValueHint}" Style="{StaticResource VariableManager.HintText}" />
+            </StackPanel>
+            <TextBlock Text="变量名规则：非空、不含空白，首字符为字母/下划线/中文，其余仅含字母/数字/下划线/中文；禁止 $、:、@ 与运算符；跨 4 种类型全局唯一。"
+                       Style="{StaticResource VariableManager.HintText}"
+                       Margin="0,4,0,0" />
+
+            <!-- 引用情况面板 -->
+            <Border Margin="0,12,0,0"
+                    Background="{StaticResource Studio.Brush.CellBg}"
+                    BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="10,8">
+              <StackPanel>
+                <TextBlock Text="引用情况"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource Studio.Brush.Text2}" />
+                <TextBlock Text="{Binding SelectedVariable.ReferenceSummary}"
+                           Style="{StaticResource VariableManager.HintText}"
+                           Margin="0,4,0,0" />
+                <ScrollViewer MaxHeight="170"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Margin="0,4,0,0">
+                  <ItemsControl x:Name="ReferenceUsageList"
+                                ItemsSource="{Binding SelectedVariable.ReferenceLines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding}"
+                                   Foreground="{StaticResource Studio.Brush.Warn}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
+            </Border>
+
+            <!-- 当前选中行校验错误 -->
+            <Border Margin="0,10,0,0"
+                    Background="{StaticResource Studio.Brush.ErrDim}"
+                    BorderBrush="{StaticResource Studio.Brush.Err}"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="8,6">
+              <Border.Style>
+                <Style TargetType="{x:Type Border}">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding SelectedVariable.HasError}" Value="True">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <TextBlock Text="{Binding SelectedVariable.ErrorText}"
+                         Foreground="{StaticResource Studio.Brush.Err}"
+                         TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <!-- 底部全局错误条 -->
+    <Border Grid.Row="2"
+            Margin="0,10,0,0"
+            Background="{StaticResource Studio.Brush.ErrDim}"
+            BorderBrush="{StaticResource Studio.Brush.Err}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="10,7">
+      <Border.Style>
+        <Style TargetType="{x:Type Border}">
+          <Setter Property="Visibility" Value="Visible" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ErrorMessage}" Value="">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <TextBlock x:Name="ErrorBannerText"
+                 Text="{Binding ErrorMessage}"
+                 Foreground="{StaticResource Studio.Brush.Err}"
+                 FontWeight="SemiBold"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <!-- 删除已被引用变量的显式确认面板（列出全部受影响节点与字段路径） -->
+    <Grid x:Name="DeleteConfirmOverlay"
+          Grid.Row="0"
+          Grid.RowSpan="3"
+          Background="#B8101317"
+          Visibility="{Binding IsDeleteConfirmVisible, Converter={StaticResource BoolToVisibility}}">
+      <Border Background="{StaticResource Studio.Brush.PopupBg}"
+              BorderBrush="{StaticResource Studio.Brush.Warn}"
+              BorderThickness="1"
+              CornerRadius="8"
+              Padding="16"
+              MaxWidth="640"
+              VerticalAlignment="Center"
+              HorizontalAlignment="Center">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.5" Color="#000000" />
+        </Border.Effect>
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <controls:StudioIcon IconKey="Info"
+                                 Width="16"
+                                 Height="16"
+                                 Foreground="{StaticResource Studio.Brush.Warn}"
+                                 VerticalAlignment="Center"
+                                 Margin="0,0,8,0" />
+            <TextBlock x:Name="DeleteConfirmTitle"
+                       Text="{Binding PendingDeleteTitle}"
+                       FontSize="14"
+                       FontWeight="Bold"
+                       Foreground="{StaticResource Studio.Brush.Text}"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <TextBlock Text="{Binding PendingDeleteMessage}"
+                     Margin="0,10,0,0"
+                     Foreground="{StaticResource Studio.Brush.Text2}"
+                     TextWrapping="Wrap"
+                     LineHeight="19" />
+          <Border Margin="0,10,0,0"
+                  Background="{StaticResource Studio.Brush.InputBg}"
+                  BorderBrush="{StaticResource Studio.Brush.LineSoft}"
+                  BorderThickness="1"
+                  CornerRadius="5"
+                  Padding="8">
+            <ScrollViewer MaxHeight="190"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="DeleteConfirmUsageList"
+                            ItemsSource="{Binding PendingDeleteLines}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}"
+                               Foreground="{StaticResource Studio.Brush.Text}"
+                               TextWrapping="Wrap"
+                               Margin="0,3" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="CancelPendingDeleteButton"
+                    Content="取消，保留变量"
+                    Command="{Binding CancelPendingDeleteCommand}"
+                    Style="{StaticResource Studio.DialogButtonStyle}" />
+            <Button x:Name="ConfirmPendingDeleteButton"
+                    Content="确认删除变量"
+                    Margin="8,0,0,0"
+                    Command="{Binding ConfirmPendingDeleteCommand}"
+                    Style="{StaticResource Studio.DialogPrimaryButtonStyle}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</dialogs:VeyoraDialogWindow>

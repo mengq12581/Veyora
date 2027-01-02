@@ -1,0 +1,185 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.LumaCheck.LumaCheckOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             SnapsToDevicePixels="True"
+             ClipToBounds="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Generic.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="LcSectionTitleStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Accent2}" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="LcHintTextStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+
+      <Style x:Key="LcCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FF1B2128" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8,10,10" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="LcInlineLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="LcReadOnlyValueStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <!-- ==================== basic 页签：图像/区域选源、灰度阈值区间与试算摘要 ==================== -->
+    <ScrollViewer x:Name="BasicPage"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel x:Name="BasicPanel" Margin="12,8,12,14">
+        <TextBlock Text="图像与区域选源" Style="{StaticResource LcSectionTitleStyle}" />
+
+        <controls:ParameterFieldRow Label="输入图像链接"
+                                    FieldKey="mImages"
+                                    IsRequired="True"
+                                    HasError="{Binding ImageHasError}"
+                                    ValidationMessage="{Binding ImageErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:DataLinkPickerBox x:Name="ImageLinkBox"
+                                      SelectedExpression="{Binding ImageLink, Mode=TwoWay}"
+                                      Candidates="{Binding ImageCandidates}"
+                                      ExpectedKinds="{Binding ExpectedImageKinds}"
+                                      IsReadOnly="{Binding IsReadOnly}"
+                                      DialogTitle="选择亮度检查输入图像链接" />
+        </controls:ParameterFieldRow>
+
+        <controls:ParameterFieldRow Label="裁剪区域链接"
+                                    FieldKey="mRoi"
+                                    HasError="{Binding RoiHasError}"
+                                    ValidationMessage="{Binding RoiErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:DataLinkPickerBox x:Name="RoiLinkBox"
+                                      SelectedExpression="{Binding RoiLink, Mode=TwoWay}"
+                                      Candidates="{Binding RoiCandidates}"
+                                      ExpectedKinds="{Binding ExpectedImageKinds}"
+                                      IsReadOnly="{Binding IsReadOnly}"
+                                      DialogTitle="选择亮度检查裁剪区域图像链接" />
+        </controls:ParameterFieldRow>
+
+        <TextBlock Text="输入图像（mImages）与裁剪区域（mRoi）至少配置一项有效链接；mRoi 留空时处理器自动回退使用输入图像。"
+                   Style="{StaticResource LcHintTextStyle}" />
+
+        <TextBlock Text="灰度阈值区间" Style="{StaticResource LcSectionTitleStyle}" />
+
+        <Border x:Name="ThresholdCard" Style="{StaticResource LcCardStyle}">
+          <StackPanel>
+            <controls:ParameterFieldRow Label="最小灰度阈值"
+                                        FieldKey="mMinThreshod"
+                                        IsRequired="True"
+                                        UnitText="0..255"
+                                        HasError="{Binding MinThresholdHasError}"
+                                        ValidationMessage="{Binding MinThresholdErrorMessage}"
+                                        Margin="0,0,0,8">
+              <TextBox x:Name="MinThresholdBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding MinThresholdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding CanEdit}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="最大灰度阈值"
+                                        FieldKey="mMaxThreshod"
+                                        IsRequired="True"
+                                        UnitText="0..255"
+                                        HasError="{Binding MaxThresholdHasError}"
+                                        ValidationMessage="{Binding MaxThresholdErrorMessage}">
+              <TextBox x:Name="MaxThresholdBox"
+                       VerticalContentAlignment="Center"
+                       Text="{Binding MaxThresholdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{Binding CanEdit}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="合法灰度区间为 0 到 255，且最大阈值不得小于最小阈值。参数键沿用历史拼写 mMinThreshod / mMaxThreshod。"
+                   Style="{StaticResource LcHintTextStyle}" />
+
+        <Border x:Name="TrialSummaryCard" Style="{StaticResource LcCardStyle}">
+          <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left"
+                         Text="试算只读摘要"
+                         Style="{StaticResource LcSectionTitleStyle}"
+                         Margin="0" />
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding TrialStatusText}"
+                         FontSize="10.5"
+                         Foreground="{StaticResource Studio.Brush.Text2}"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="40" />
+              </Grid.ColumnDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Mean（均值）" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="MeanTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding MeanText}" Style="{StaticResource LcReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="灰度" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Min（最小）" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="MinTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding MinText}" Style="{StaticResource LcReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="灰度" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Max（最大）" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="MaxTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding MaxText}" Style="{StaticResource LcReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="灰度" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="GrayRange（范围）" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="GrayRangeTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding GrayRangeText}" Style="{StaticResource LcReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="灰度" Style="{StaticResource LcInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="ValidArea（有效面积）" Style="{StaticResource LcInlineLabelStyle}" />
+              <TextBlock x:Name="ValidAreaTextBlock" Grid.Row="4" Grid.Column="1" Text="{Binding ValidAreaText}" Style="{StaticResource LcReadOnlyValueStyle}" />
+              <TextBlock Grid.Row="4" Grid.Column="2" Text="px" Style="{StaticResource LcInlineLabelStyle}" />
+            </Grid>
+            <TextBlock x:Name="TrialElapsedTextBlock"
+                       Text="{Binding TrialElapsedText}"
+                       FontFamily="Consolas"
+                       FontSize="10"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -1,3 +1,10 @@
+using System.Collections.Generic;
+
+using Newtonsoft.Json.Linq;
+
+using Veyora.Flow;
+using Veyora.Studio.Wpf.Managers;
+
 namespace Veyora.Studio.Wpf.Services
 {
     /// <summary>有未保存改动时的三选提示结果（对应“保存 / 不保存 / 取消”）。</summary>
@@ -60,5 +67,14 @@ namespace Veyora.Studio.Wpf.Services
 
         /// <summary>打开文件夹选择器（供 Camera 编辑器文件目录源）；取消返回 null。</summary>
         string ShowSelectFolderDialog(string initialDirectory);
+
+        /// <summary>打开相机管理模态弹窗；确定返回 true 并给出深拷贝结果列表，取消或只读关闭返回 false 且输出参数为 null。</summary>
+        bool ShowCameraManager(CameraManagerRequest request, out IReadOnlyList<ProjectCameraConfig> updatedCameras);
+
+        /// <summary>打开通信配置（离线）模态弹窗；确定返回 true 并给出深拷贝扩展对象，取消或只读关闭返回 false 且输出参数为 null。</summary>
+        bool ShowCommsManager(CommsManagerRequest request, out JObject updatedCommsExtension);
+
+        /// <summary>打开变量管理模态弹窗；确定返回 true 并给出变量表快照，取消或只读关闭返回 false 且输出参数为 null。</summary>
+        bool ShowVariableManager(VariableManagerRequest request, out VariableTableSnapshot updatedVariables);
     }
 }

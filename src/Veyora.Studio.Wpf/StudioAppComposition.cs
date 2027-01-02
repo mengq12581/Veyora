@@ -11,9 +11,19 @@ using Veyora.Flow;
 using Veyora.Halcon;
 using Veyora.Platform;
 using Veyora.Studio.Wpf.Editors;
+using Veyora.Studio.Wpf.Editors.AffineTransform;
+using Veyora.Studio.Wpf.Editors.Assign;
+using Veyora.Studio.Wpf.Editors.BuildPp;
+using Veyora.Studio.Wpf.Editors.CalibCoord;
 using Veyora.Studio.Wpf.Editors.Camera;
+using Veyora.Studio.Wpf.Editors.Condition;
 using Veyora.Studio.Wpf.Editors.CreateRoi;
+using Veyora.Studio.Wpf.Editors.DataCompute;
+using Veyora.Studio.Wpf.Editors.Delay;
+using Veyora.Studio.Wpf.Editors.Loop;
+using Veyora.Studio.Wpf.Editors.LumaCheck;
 using Veyora.Studio.Wpf.Editors.Matching;
+using Veyora.Studio.Wpf.Editors.MeasureCalib;
 using Veyora.Studio.Wpf.Editors.MeasureCircle;
 using Veyora.Studio.Wpf.Editors.PositionCorrection;
 using Veyora.Studio.Wpf.ViewModels;
@@ -59,6 +69,12 @@ namespace Veyora.Studio.Wpf
 
         /// <summary>创建 ROI 草稿几何变更回调（推送画布 ROI 编辑几何）。</summary>
         public Action<RoiShape> OnCreateRoiDraftRoiChanged { get; set; }
+
+        /// <summary>九点 / 坐标标定计算服务（供 CalibCoord 算子编辑器真实计算与验证标定）。</summary>
+        public INinePointCalibrationService NinePointCalibrationService { get; set; }
+
+        /// <summary>当前流程变量名列表提供委托（供 DataCompute / Assign 提供流程变量候选）。</summary>
+        public Func<IReadOnlyList<string>> FlowVariableNamesProvider { get; set; }
     }
 
     /// <summary>
@@ -79,8 +95,8 @@ namespace Veyora.Studio.Wpf
 
         /// <summary>
         /// 创建组合根级算子编辑器工厂注册表装配入口：
-        /// 统一注册全部 5 个核心算子工厂（Camera / Matching / PositionCorrection / MeasureCircle / CreateROI），
-        /// 未注册工厂的其他工具由协调器优雅降级为只读兜底视图。
+        /// 统一注册全部 15 个内置通用工具算子工厂（5 大核心视觉算子 + 10 个通用几何/标定/流控数据算子），
+        /// 未注册工厂的外部或未知工具仍由协调器优雅降级为只读兜底视图。
         /// 可选传入 <paramref name="bindings"/> 注入宿主服务委托；委托在每次编辑器交互时读取最新值，
         /// 允许宿主在创建视图模型后再回填绑定。
         /// </summary>
@@ -165,6 +181,23 @@ namespace Veyora.Studio.Wpf
                         handler(geometry);
                     }
                 }));
+
+            Func<IReadOnlyList<string>> flowVariableNamesProvider = () =>
+            {
+                Func<IReadOnlyList<string>> handler = effective.FlowVariableNamesProvider;
+                return handler != null ? handler() : null;
+            };
+
+            registry.Register(new BuildPpOperatorEditorFactory());
+            registry.Register(new LumaCheckOperatorEditorFactory());
+            registry.Register(new AffineTransformOperatorEditorFactory());
+            registry.Register(new MeasureCalibOperatorEditorFactory());
+            registry.Register(new CalibCoordOperatorEditorFactory(effective.NinePointCalibrationService));
+            registry.Register(new DataComputeOperatorEditorFactory(flowVariableNamesProvider));
+            registry.Register(new DelayOperatorEditorFactory());
+            registry.Register(new ConditionOperatorEditorFactory());
+            registry.Register(new LoopOperatorEditorFactory());
+            registry.Register(new AssignOperatorEditorFactory(flowVariableNamesProvider));
 
             return registry;
         }

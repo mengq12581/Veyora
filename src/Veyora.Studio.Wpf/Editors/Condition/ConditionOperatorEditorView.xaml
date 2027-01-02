@@ -1,0 +1,287 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.Condition.ConditionOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Controls/ParameterValueEditor.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- 窄浮窗下用于承载 ParameterValueEditorControl 的上下堆叠参数行，避免链接选择/清除按钮右裁。 -->
+      <Style x:Key="StackedParameterFieldRowStyle" TargetType="{x:Type controls:ParameterFieldRow}">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Family.Ui}" />
+        <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type controls:ParameterFieldRow}">
+              <Grid x:Name="PART_Root" FocusManager.IsFocusScope="True">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,4">
+                  <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="LabelText"
+                               Text="{TemplateBinding Label}"
+                               FontSize="{StaticResource Font.Size.BodySm}"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="RequiredMark"
+                               Text="*"
+                               Margin="3,0,0,0"
+                               FontSize="{StaticResource Font.Size.BodySm}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Status.Ng.Text}"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed" />
+                  </StackPanel>
+                  <TextBlock x:Name="UnitLabel"
+                             DockPanel.Dock="Right"
+                             Text="{TemplateBinding UnitText}"
+                             Margin="8,0,0,0"
+                             VerticalAlignment="Center"
+                             FontSize="{StaticResource Font.Size.BodySm}"
+                             Foreground="{DynamicResource Brush.Text.Muted}" />
+                </DockPanel>
+
+                <Border x:Name="ContentFrame"
+                        Grid.Row="1"
+                        BorderBrush="Transparent"
+                        BorderThickness="2"
+                        CornerRadius="{StaticResource Radius.Md}"
+                        Padding="0"
+                        SnapsToDevicePixels="True">
+                  <ContentPresenter x:Name="PART_Content" ContentSource="Content" />
+                </Border>
+
+                <TextBlock x:Name="ErrorText"
+                           Grid.Row="2"
+                           Text="{TemplateBinding ValidationMessage}"
+                           Margin="2,4,0,0"
+                           FontSize="{StaticResource Font.Size.BodySm}"
+                           Foreground="{DynamicResource Brush.Status.Ng.Text}"
+                           TextWrapping="Wrap"
+                           Visibility="Collapsed" />
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsRequired" Value="True">
+                  <Setter TargetName="RequiredMark" Property="Visibility" Value="Visible" />
+                </Trigger>
+                <Trigger Property="HasError" Value="True">
+                  <Setter TargetName="ContentFrame" Property="BorderBrush" Value="{DynamicResource Brush.Status.Ng.Solid}" />
+                  <Setter TargetName="ErrorText" Property="Visibility" Value="Visible" />
+                  <Setter TargetName="LabelText" Property="Foreground" Value="{DynamicResource Brush.Status.Ng.Text}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid Background="{StaticResource OperatorEditor.Brush.Panel}">
+    <!-- ===================== basic 页签：第一条件 + 可选第二条件 AND 组合 ===================== -->
+    <ScrollViewer x:Name="BasicPage"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel Margin="14,12,14,18">
+        <TextBlock Text="条件分支（Condition）"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text}" />
+        <TextBlock Text="第一条件必填；可勾选启用第二条件并按 AND（与）组合：两个条件都为真才进入 Then 分支，否则进入 Else 分支。"
+                   FontSize="11"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="0,3,0,10"
+                   TextWrapping="Wrap" />
+
+        <TextBlock Text="第一条件"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text2}"
+                   Margin="0,0,0,6" />
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10,12,4"
+                Margin="0,0,0,12">
+          <StackPanel>
+            <controls:ParameterFieldRow Style="{StaticResource StackedParameterFieldRowStyle}"
+                                        Label="左操作数（mFuncStr1）"
+                                        FieldKey="mFuncStr1"
+                                        IsRequired="True"
+                                        Margin="0,0,0,10">
+              <controls:ParameterValueEditorControl x:Name="FirstLeftEditor"
+                                                    Mode="{Binding FirstLeftMode, Mode=TwoWay}"
+                                                    LiteralText="{Binding FirstLeftLiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding FirstLeftLinkExpression, Mode=TwoWay}"
+                                                    Candidates="{Binding FirstLeftCandidates}"
+                                                    ExpectedKinds="{Binding ExpectedAnyKinds}"
+                                                    IsReadOnly="{Binding IsReadOnly}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="比较符（mFuncType1）"
+                                        FieldKey="mFuncType1"
+                                        IsRequired="True"
+                                        Margin="0,0,0,10">
+              <ComboBox x:Name="FirstComparisonCombo"
+                        Height="30"
+                        ItemsSource="{Binding ComparisonOptions}"
+                        DisplayMemberPath="DisplayName"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding FirstComparison, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Style="{StaticResource StackedParameterFieldRowStyle}"
+                                        Label="右操作数（mFuncData1）"
+                                        FieldKey="mFuncData1"
+                                        Margin="0,0,0,8">
+              <controls:ParameterValueEditorControl x:Name="FirstRightEditor"
+                                                    Mode="{Binding FirstRightMode, Mode=TwoWay}"
+                                                    LiteralText="{Binding FirstRightLiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding FirstRightLinkExpression, Mode=TwoWay}"
+                                                    Candidates="{Binding FirstRightCandidates}"
+                                                    ExpectedKinds="{Binding ExpectedAnyKinds}"
+                                                    IsReadOnly="{Binding IsReadOnly}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="第二条件（可选，AND 组合）"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text2}"
+                   Margin="0,0,0,6" />
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10,12,4"
+                Margin="0,0,0,12">
+          <StackPanel>
+            <controls:ParameterFieldRow Style="{StaticResource StackedParameterFieldRowStyle}"
+                                        Label="启用第二条件"
+                                        FieldKey="hasSecondClause"
+                                        Margin="0,0,0,8">
+              <CheckBox x:Name="SecondClauseCheckBox"
+                        Content="同时满足第二条件（AND 逻辑组合）"
+                        IsChecked="{Binding HasSecondClause, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEditable}" />
+            </controls:ParameterFieldRow>
+
+            <StackPanel x:Name="SecondClausePanel">
+              <StackPanel.Style>
+                <Style TargetType="{x:Type StackPanel}">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasSecondClause}" Value="True">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+
+              <controls:ParameterFieldRow Style="{StaticResource StackedParameterFieldRowStyle}"
+                                          Label="左操作数（mFuncStr2）"
+                                          FieldKey="mFuncStr2"
+                                          IsRequired="True"
+                                          Margin="0,0,0,10">
+                <controls:ParameterValueEditorControl x:Name="SecondLeftEditor"
+                                                      Mode="{Binding SecondLeftMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding SecondLeftLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding SecondLeftLinkExpression, Mode=TwoWay}"
+                                                      Candidates="{Binding SecondLeftCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedAnyKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}" />
+              </controls:ParameterFieldRow>
+
+              <controls:ParameterFieldRow Label="比较符（mFuncType2）"
+                                          FieldKey="mFuncType2"
+                                          IsRequired="True"
+                                          Margin="0,0,0,10">
+                <ComboBox x:Name="SecondComparisonCombo"
+                          Height="30"
+                          ItemsSource="{Binding ComparisonOptions}"
+                          DisplayMemberPath="DisplayName"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding SecondComparison, Mode=TwoWay}"
+                          IsEnabled="{Binding IsEditable}" />
+              </controls:ParameterFieldRow>
+
+              <controls:ParameterFieldRow Style="{StaticResource StackedParameterFieldRowStyle}"
+                                          Label="右操作数（mFuncData2）"
+                                          FieldKey="mFuncData2"
+                                          Margin="0,0,0,8">
+                <controls:ParameterValueEditorControl x:Name="SecondRightEditor"
+                                                      Mode="{Binding SecondRightMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding SecondRightLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding SecondRightLinkExpression, Mode=TwoWay}"
+                                                      Candidates="{Binding SecondRightCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedAnyKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}" />
+              </controls:ParameterFieldRow>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="试算真值摘要"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource Studio.Brush.Text}" />
+        <Border Background="{StaticResource Studio.Brush.CellBg}"
+                BorderBrush="{StaticResource Studio.Brush.CellBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,8"
+                Margin="0,8,0,10">
+          <StackPanel>
+            <TextBlock x:Name="ClauseSummaryTextBlock"
+                       Text="{Binding ClauseSummaryText}"
+                       FontSize="11"
+                       Foreground="{StaticResource Studio.Brush.Text2}"
+                       TextWrapping="Wrap" />
+            <TextBlock x:Name="TrialTruthSummaryTextBlock"
+                       Text="{Binding TrialTruthSummaryText}"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource Studio.Brush.Text}"
+                       Margin="0,4,0,0"
+                       TextWrapping="Wrap" />
+            <TextBlock x:Name="TrialStatusTextBlock"
+                       Text="{Binding TrialStatusText}"
+                       FontSize="11"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       Margin="0,4,0,0"
+                       TextWrapping="Wrap" />
+            <TextBlock x:Name="TrialElapsedTextBlock"
+                       Text="{Binding TrialElapsedText}"
+                       FontSize="11"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       Margin="0,4,0,0"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="提示：文本比较（等于 / 不等于 / 包含 / 不包含）忽略大小写；数值比较（大于 / 大于等于 / 小于 / 小于等于）要求左右操作数均可解析为有限数值。"
+                   FontSize="10.5"
+                   Foreground="{StaticResource Studio.Brush.Text3}"
+                   Margin="2,0,0,0"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

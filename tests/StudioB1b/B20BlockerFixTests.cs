@@ -417,7 +417,7 @@ namespace Veyora.Studio.B1b.Tests
                 Dialogs = new FakeDialogService();
                 Gateway = new StudioProjectSessionGateway(StudioTestEnv.NewOptions(WorkDirectory));
                 Descriptors = StudioAppComposition.LoadPlatformToolDescriptors();
-                Registry = StudioAppComposition.CreateOperatorEditorFactoryRegistry();
+                Registry = new OperatorEditorFactoryRegistry();
                 Factory = new TestEditorFactory(ToolTypeIds.DataCompute, configureEditor);
                 Registry.Register(Factory);
                 MainDebugSession = new ScriptedMainDebugSession();

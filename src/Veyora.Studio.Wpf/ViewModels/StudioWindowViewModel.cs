@@ -28,6 +28,7 @@ using Veyora.Studio.Wpf.Editors;
 using Veyora.Studio.Wpf.Editors.CreateRoi;
 using Veyora.Studio.Wpf.Editors.Matching;
 using Veyora.Studio.Wpf.Editors.MeasureCircle;
+using Veyora.Studio.Wpf.Managers;
 using Veyora.Studio.Wpf.Media;
 using Veyora.Studio.Wpf.Services;
 using Veyora.Wpf.Common.Canvas;
@@ -222,6 +223,9 @@ namespace Veyora.Studio.Wpf.ViewModels
             ShowHelpResultCommand = new RelayCommand(() => ResultTab = StudioResultTab.Help);
             OpenToolFlyoutCommand = new RelayCommand<ToolCategoryViewModel>(OpenToolFlyout);
             CloseToolFlyoutCommand = new RelayCommand(CloseToolFlyout);
+            OpenCameraManagerCommand = new RelayCommand(OpenCameraManager, () => CanOpenProjectManager);
+            OpenCommsManagerCommand = new RelayCommand(OpenCommsManager, () => CanOpenProjectManager);
+            OpenVariableManagerCommand = new RelayCommand(OpenVariableManager, () => CanOpenProjectManager && _selectedFlow != null);
 
             StatusMessage = "就绪";
             AppendLog("工作台已启动（未打开工程，未连接设备）");
@@ -318,6 +322,15 @@ namespace Veyora.Studio.Wpf.ViewModels
 
         /// <summary>收起工具卡浮层。</summary>
         public IRelayCommand CloseToolFlyoutCommand { get; }
+
+        /// <summary>打开相机管理弹窗（编辑工程级相机配置；只读保护工程以只读查看模式打开）。</summary>
+        public IRelayCommand OpenCameraManagerCommand { get; }
+
+        /// <summary>打开通信配置（离线）弹窗（编辑工程扩展 studio.comms；只读保护工程以只读查看模式打开）。</summary>
+        public IRelayCommand OpenCommsManagerCommand { get; }
+
+        /// <summary>打开变量管理弹窗（编辑当前流程变量表；只读保护工程以只读查看模式打开）。</summary>
+        public IRelayCommand OpenVariableManagerCommand { get; }
 
         #endregion
 
@@ -897,6 +910,163 @@ namespace Veyora.Studio.Wpf.ViewModels
         public string ResolveMatchingStagingRoot()
         {
             return _session != null ? _session.ResourceRoot : null;
+        }
+
+        /// <summary>返回当前选中流程全部已定义变量名（按 Ordinal 升序去重，供算子编辑器候选列表使用）。</summary>
+        public IReadOnlyList<string> GetCurrentFlowVariableNames()
+        {
+            VariableTable table = _selectedFlow != null && _selectedFlow.Flow != null ? _selectedFlow.Flow.Variables : null;
+            if (table == null)
+            {
+                return Array.Empty<string>();
+            }
+
+            var names = new SortedSet<string>(StringComparer.Ordinal);
+            if (table.Numbers != null)
+            {
+                foreach (string key in table.Numbers.Keys)
+                {
+                    if (!string.IsNullOrEmpty(key))
+                    {
+                        names.Add(key);
+                    }
+                }
+            }
+
+            if (table.Integers != null)
+            {
+                foreach (string key in table.Integers.Keys)
+                {
+                    if (!string.IsNullOrEmpty(key))
+                    {
+                        names.Add(key);
+                    }
+                }
+            }
+
+            if (table.Flags != null)
+            {
+                foreach (string key in table.Flags.Keys)
+                {
+                    if (!string.IsNullOrEmpty(key))
+                    {
+                        names.Add(key);
+                    }
+                }
+            }
+
+            if (table.Text != null)
+            {
+                foreach (string key in table.Text.Keys)
+                {
+                    if (!string.IsNullOrEmpty(key))
+                    {
+                        names.Add(key);
+                    }
+                }
+            }
+
+            return new List<string>(names);
+        }
+
+        private bool CanOpenProjectManager => HasProject && !IsProjectBusy && !IsRunning && !_isClosing;
+
+        private void OpenCameraManager()
+        {
+            if (!CanOpenProjectManager)
+            {
+                return;
+            }
+
+            bool isReadOnly = IsReadOnlyProtected;
+            var request = new CameraManagerRequest(_session.Document.Cameras, isReadOnly);
+            IReadOnlyList<ProjectCameraConfig> updatedCameras;
+            if (!_dialogs.ShowCameraManager(request, out updatedCameras) || isReadOnly || updatedCameras == null)
+            {
+                return;
+            }
+
+            var replaced = new List<ProjectCameraConfig>(updatedCameras.Count);
+            foreach (ProjectCameraConfig camera in updatedCameras)
+            {
+                if (camera != null)
+                {
+                    replaced.Add(CloneCameraConfig(camera));
+                }
+            }
+
+            _session.Document.Cameras = replaced;
+            RefreshDirtyState();
+            StatusMessage = "已更新相机配置（共 " + replaced.Count.ToString(CultureInfo.InvariantCulture) + " 台）";
+            AppendLog(StatusMessage);
+        }
+
+        private void OpenCommsManager()
+        {
+            if (!CanOpenProjectManager)
+            {
+                return;
+            }
+
+            bool isReadOnly = IsReadOnlyProtected;
+            JObject currentExtension = null;
+            JToken existingToken;
+            if (_session.Document.Extensions != null
+                && _session.Document.Extensions.TryGetValue(StudioCommsConfigService.ExtensionKey, out existingToken))
+            {
+                currentExtension = existingToken as JObject;
+            }
+
+            var request = new CommsManagerRequest(currentExtension, isReadOnly);
+            JObject updatedCommsExtension;
+            if (!_dialogs.ShowCommsManager(request, out updatedCommsExtension) || isReadOnly || updatedCommsExtension == null)
+            {
+                return;
+            }
+
+            if (_session.Document.Extensions == null)
+            {
+                _session.Document.Extensions = new Dictionary<string, JToken>(StringComparer.Ordinal);
+            }
+
+            _session.Document.Extensions[StudioCommsConfigService.ExtensionKey] = (JObject)updatedCommsExtension.DeepClone();
+            RefreshDirtyState();
+            JArray channels = updatedCommsExtension["channels"] as JArray;
+            int count = channels != null ? channels.Count : 0;
+            StatusMessage = "已更新通信配置（离线，共 " + count.ToString(CultureInfo.InvariantCulture) + " 个通道）";
+            AppendLog(StatusMessage);
+        }
+
+        private void OpenVariableManager()
+        {
+            if (!CanOpenProjectManager || _selectedFlow == null || _selectedFlow.Flow == null)
+            {
+                return;
+            }
+
+            bool isReadOnly = IsReadOnlyProtected;
+            ProjectFlow<JObject> flow = _selectedFlow.Flow;
+            var request = new VariableManagerRequest(flow.Name, flow.Variables, flow.Nodes, isReadOnly);
+            VariableTableSnapshot updatedVariables;
+            if (!_dialogs.ShowVariableManager(request, out updatedVariables) || isReadOnly || updatedVariables == null)
+            {
+                return;
+            }
+
+            flow.Variables = updatedVariables.ToVariableTable();
+            RefreshDirtyState();
+            StatusMessage = "已更新流程「" + flow.Name + "」变量表（共 " + updatedVariables.Count.ToString(CultureInfo.InvariantCulture) + " 项）";
+            AppendLog(StatusMessage);
+        }
+
+        private static ProjectCameraConfig CloneCameraConfig(ProjectCameraConfig source)
+        {
+            return new ProjectCameraConfig
+            {
+                Id = source.Id,
+                Kind = source.Kind,
+                Settings = source.Settings != null ? (JObject)source.Settings.DeepClone() : null
+            };
         }
 
         /// <summary>
@@ -5673,6 +5843,9 @@ namespace Veyora.Studio.Wpf.ViewModels
             StopFlowCommand.NotifyCanExecuteChanged();
             JumpToFirstIssueCommand.NotifyCanExecuteChanged();
             JumpToHistoryIssueCommand.NotifyCanExecuteChanged();
+            OpenCameraManagerCommand.NotifyCanExecuteChanged();
+            OpenCommsManagerCommand.NotifyCanExecuteChanged();
+            OpenVariableManagerCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CanRunFlow));
         }
 

@@ -178,6 +178,11 @@
             <MenuItem Header="重命名流程" Command="{Binding RenameFlowCommand}" />
             <MenuItem Header="删除流程" Command="{Binding DeleteFlowCommand}" />
           </MenuItem>
+          <MenuItem Header="配置">
+            <MenuItem Header="相机管理…" Command="{Binding OpenCameraManagerCommand}" />
+            <MenuItem Header="通信配置（离线）…" Command="{Binding OpenCommsManagerCommand}" />
+            <MenuItem Header="变量管理…" Command="{Binding OpenVariableManagerCommand}" />
+          </MenuItem>
           <MenuItem Header="帮助">
             <MenuItem Header="工作台使用说明" Command="{Binding ShowHelpResultCommand}" />
           </MenuItem>
@@ -242,6 +247,25 @@
             <StackPanel Orientation="Horizontal">
               <controls:StudioIcon IconKey="Stop" Width="15" Height="15" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
               <TextBlock Text="停止" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Border Width="1" Height="18" Background="{StaticResource Studio.Brush.Line}" Margin="5,0" />
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding OpenCameraManagerCommand}" ToolTip="管理工程相机配置（Document.Cameras）">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="Camera" Width="15" Height="15" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="相机管理" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding OpenCommsManagerCommand}" ToolTip="管理离线通信通道配置（extensions[studio.comms]，不连接设备）">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="Branch" Width="15" Height="15" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="通信配置" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource Studio.ToolbarButtonStyle}" Command="{Binding OpenVariableManagerCommand}" ToolTip="管理当前流程变量表（含删除前引用影响检查）">
+            <StackPanel Orientation="Horizontal">
+              <controls:StudioIcon IconKey="Data" Width="15" Height="15" Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" Margin="0,0,5,0" />
+              <TextBlock Text="变量管理" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </StackPanel>

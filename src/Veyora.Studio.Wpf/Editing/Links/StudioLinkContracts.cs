@@ -34,7 +34,7 @@ namespace Veyora.Studio.Wpf.Editing.Links
         /// <summary>流程含非空工站数据，可能包含无法结构化扫描的节点引用。</summary>
         public const string UnsupportedStationData = "LINK_UNSUPPORTED_STATION_DATA";
 
-        /// <summary>工程含 <c>studio.layout</c> 之外的顶层扩展键，可能包含无法结构化扫描的节点引用。</summary>
+        /// <summary>工程含 <c>studio.layout</c> / <c>studio.comms</c> 之外的顶层扩展键，可能包含无法结构化扫描的节点引用。</summary>
         public const string UnsupportedExtensionData = "LINK_UNSUPPORTED_EXTENSION_DATA";
 
         /// <summary>目标流程中不存在指定永久 ID 的节点。</summary>
@@ -259,7 +259,7 @@ namespace Veyora.Studio.Wpf.Editing.Links
     /// 这是顺序树模型的固有结果，不另建边对象；绝不按节点编号、名称或 ID 排序。</para>
     /// <para><b>允许范围</b>：仅同一父容器（顶层 <c>flow.Nodes</c>，或同一条件块的 <c>Then</c>/<c>Else</c>，或同一循环块的 <c>Body</c>）
     /// 内的兄弟节点之间重排；源与目标必须属于 <c>flow</c>，且 <c>flow</c> 必须是 <c>document.Flows</c> 中的实例；仅节点永久 ID 模式
-    /// （schemaVersion 3）；流程只含平台内置工具、无非空 <c>Station</c> 数据、顶层扩展仅允许 <c>studio.layout</c>
+    /// （schemaVersion 3）；流程只含平台内置工具、无非空 <c>Station</c> 数据、顶层扩展仅允许 <c>studio.layout</c> 与 <c>studio.comms</c>
     /// （这些数据可能含无法结构化扫描的节点引用）。只读保护会话、未知顶层扩展与资源回收由会话网关负责，调用方不得对只读保护工程调用本服务。</para>
     /// <para><b>拒绝条件（失败零修改）</b>：自环（<c>LINK_SELF_LOOP</c>）、跨流程节点（<c>LINK_CROSS_FLOW_NODE</c>）、
     /// 不存在节点（<c>LINK_NODE_NOT_FOUND</c>）、跨父容器/破坏嵌套结构（<c>LINK_NESTING_BOUNDARY</c>）、

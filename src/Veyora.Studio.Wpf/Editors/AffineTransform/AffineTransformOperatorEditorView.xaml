@@ -1,0 +1,414 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.AffineTransform.AffineTransformOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             SnapsToDevicePixels="True"
+             ClipToBounds="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Generic.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="AtSectionTitleStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Accent2}" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="AtHintTextStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+
+      <Style x:Key="AtCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FF1B2128" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8,10,10" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="AtInlineLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="AtReadOnlyValueStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <!-- ==================== 页签 1：transform（模式切换、单位明示与参数输入） ==================== -->
+    <ScrollViewer x:Name="TransformPage"
+                  Visibility="Visible"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel x:Name="TransformPanel" Margin="12,8,12,14">
+        <TextBlock Text="变换模式与角度单位" Style="{StaticResource AtSectionTitleStyle}" />
+        <TextBlock Text="刚体起止位姿模式由源位姿与目标位姿构造矩阵；显式矩阵模式直接填写 2×3 仿射矩阵的 6 个有限数。"
+                   Style="{StaticResource AtHintTextStyle}" />
+
+        <controls:ParameterFieldRow Label="变换模式"
+                                    FieldKey="mTransformMode"
+                                    Margin="0,0,0,8">
+          <ComboBox x:Name="TransformModeCombo"
+                    Height="30"
+                    ItemsSource="{Binding TransformModeOptions}"
+                    SelectedItem="{Binding SelectedTransformModeDisplay, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}" />
+        </controls:ParameterFieldRow>
+
+        <controls:ParameterFieldRow Label="角度输入单位"
+                                    FieldKey="mAngleDisplayUnit"
+                                    Margin="0,0,0,4">
+          <ComboBox x:Name="AngleUnitCombo"
+                    Height="30"
+                    ItemsSource="{Binding AngleUnitOptions}"
+                    SelectedItem="{Binding AngleDisplayUnit, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}" />
+        </controls:ParameterFieldRow>
+
+        <TextBlock x:Name="AngleUnitHintText"
+                   Text="{Binding AngleUnitHint}"
+                   Style="{StaticResource AtHintTextStyle}" />
+
+        <!-- 显式 2×3 矩阵模式 -->
+        <StackPanel x:Name="MatrixSection"
+                    Visibility="{Binding IsMatrixMode, Converter={StaticResource BoolToVisibility}}">
+          <Border x:Name="MatrixCard" Style="{StaticResource AtCardStyle}">
+            <StackPanel>
+              <TextBlock Text="显式 2×3 矩阵（matrix）" Style="{StaticResource AtSectionTitleStyle}" />
+              <TextBlock Text="按 [m00, m01, m02, m10, m11, m12] 排列；6 个元素均须为有限数值，写回规范键 matrix。"
+                         Style="{StaticResource AtHintTextStyle}" />
+
+              <Grid Margin="0,0,0,4">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,6">
+                  <TextBlock Text="m00" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,2" />
+                  <TextBox x:Name="MatrixM00Box"
+                           VerticalContentAlignment="Center"
+                           Text="{Binding MatrixM00Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,6,6">
+                  <TextBlock Text="m01" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,2" />
+                  <TextBox x:Name="MatrixM01Box"
+                           VerticalContentAlignment="Center"
+                           Text="{Binding MatrixM01Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,6">
+                  <TextBlock Text="m02（X 平移 px）" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,2" />
+                  <TextBox x:Name="MatrixM02Box"
+                           VerticalContentAlignment="Center"
+                           Text="{Binding MatrixM02Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,0">
+                  <TextBlock Text="m10" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,2" />
+                  <TextBox x:Name="MatrixM10Box"
+                           VerticalContentAlignment="Center"
+                           Text="{Binding MatrixM10Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,6,0">
+                  <TextBlock Text="m11" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,2" />
+                  <TextBox x:Name="MatrixM11Box"
+                           VerticalContentAlignment="Center"
+                           Text="{Binding MatrixM11Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2">
+                  <TextBlock Text="m12（Y 平移 px）" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,2" />
+                  <TextBox x:Name="MatrixM12Box"
+                           VerticalContentAlignment="Center"
+                           Text="{Binding MatrixM12Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+              </Grid>
+
+              <TextBlock x:Name="MatrixErrorTextBlock"
+                         Text="{Binding MatrixErrorMessage}"
+                         Visibility="{Binding MatrixHasError, Converter={StaticResource BoolToVisibility}}"
+                         FontSize="10.5"
+                         Foreground="{StaticResource Studio.Brush.Err}"
+                         TextWrapping="Wrap"
+                         Margin="0,4,0,0" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 刚体起止位姿模式 -->
+        <StackPanel x:Name="RigidSection"
+                    Visibility="{Binding IsRigidMode, Converter={StaticResource BoolToVisibility}}">
+          <Border x:Name="RigidCard" Style="{StaticResource AtCardStyle}">
+            <StackPanel>
+              <TextBlock Text="刚体起止位姿（源位姿 → 目标位姿）" Style="{StaticResource AtSectionTitleStyle}" />
+              <TextBlock Text="X / Y 单位 px；源角度与目标角度均按上方所选单位输入，写回 JSON 时恒按 rad 落盘。"
+                         Style="{StaticResource AtHintTextStyle}" />
+
+              <TextBlock Text="源位姿（From）" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" Margin="0,2,0,6" />
+
+              <controls:ParameterFieldRow Label="源 X（mFormX）"
+                                          FieldKey="mFormX"
+                                          IsRequired="True"
+                                          HasError="{Binding FormXHasError}"
+                                          ValidationMessage="{Binding FormXErrorMessage}"
+                                          Margin="0,0,0,8">
+                <controls:ParameterValueEditorControl x:Name="FormXEditor"
+                                                      Mode="{Binding FormXMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding FormXLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding FormXLinkExpression, Mode=TwoWay}"
+                                                      UnitText="px"
+                                                      Candidates="{Binding FormXCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}"
+                                                      HasValidationError="{Binding FormXHasError}"
+                                                      ValidationMessage="{Binding FormXErrorMessage}" />
+              </controls:ParameterFieldRow>
+
+              <controls:ParameterFieldRow Label="源 Y（mFormY）"
+                                          FieldKey="mFormY"
+                                          IsRequired="True"
+                                          HasError="{Binding FormYHasError}"
+                                          ValidationMessage="{Binding FormYErrorMessage}"
+                                          Margin="0,0,0,8">
+                <controls:ParameterValueEditorControl x:Name="FormYEditor"
+                                                      Mode="{Binding FormYMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding FormYLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding FormYLinkExpression, Mode=TwoWay}"
+                                                      UnitText="px"
+                                                      Candidates="{Binding FormYCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}"
+                                                      HasValidationError="{Binding FormYHasError}"
+                                                      ValidationMessage="{Binding FormYErrorMessage}" />
+              </controls:ParameterFieldRow>
+
+              <controls:ParameterFieldRow Label="源角度（mFormR）"
+                                          FieldKey="mFormR"
+                                          IsRequired="True"
+                                          HasError="{Binding FormRHasError}"
+                                          ValidationMessage="{Binding FormRErrorMessage}"
+                                          Margin="0,0,0,8">
+                <controls:ParameterValueEditorControl x:Name="FormREditor"
+                                                      Mode="{Binding FormRMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding FormRLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding FormRLinkExpression, Mode=TwoWay}"
+                                                      UnitText="{Binding FormRUnit}"
+                                                      Candidates="{Binding FormRCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}"
+                                                      HasValidationError="{Binding FormRHasError}"
+                                                      ValidationMessage="{Binding FormRErrorMessage}" />
+              </controls:ParameterFieldRow>
+
+              <TextBlock Text="目标位姿（To）" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Studio.Brush.Text2}" Margin="0,4,0,6" />
+
+              <controls:ParameterFieldRow Label="目标 X（mToX）"
+                                          FieldKey="mToX"
+                                          IsRequired="True"
+                                          HasError="{Binding ToXHasError}"
+                                          ValidationMessage="{Binding ToXErrorMessage}"
+                                          Margin="0,0,0,8">
+                <controls:ParameterValueEditorControl x:Name="ToXEditor"
+                                                      Mode="{Binding ToXMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding ToXLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding ToXLinkExpression, Mode=TwoWay}"
+                                                      UnitText="px"
+                                                      Candidates="{Binding ToXCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}"
+                                                      HasValidationError="{Binding ToXHasError}"
+                                                      ValidationMessage="{Binding ToXErrorMessage}" />
+              </controls:ParameterFieldRow>
+
+              <controls:ParameterFieldRow Label="目标 Y（mToY）"
+                                          FieldKey="mToY"
+                                          IsRequired="True"
+                                          HasError="{Binding ToYHasError}"
+                                          ValidationMessage="{Binding ToYErrorMessage}"
+                                          Margin="0,0,0,8">
+                <controls:ParameterValueEditorControl x:Name="ToYEditor"
+                                                      Mode="{Binding ToYMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding ToYLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding ToYLinkExpression, Mode=TwoWay}"
+                                                      UnitText="px"
+                                                      Candidates="{Binding ToYCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}"
+                                                      HasValidationError="{Binding ToYHasError}"
+                                                      ValidationMessage="{Binding ToYErrorMessage}" />
+              </controls:ParameterFieldRow>
+
+              <controls:ParameterFieldRow Label="目标角度（mToR）"
+                                          FieldKey="mToR"
+                                          IsRequired="True"
+                                          HasError="{Binding ToRHasError}"
+                                          ValidationMessage="{Binding ToRErrorMessage}">
+                <controls:ParameterValueEditorControl x:Name="ToREditor"
+                                                      Mode="{Binding ToRMode, Mode=TwoWay}"
+                                                      LiteralText="{Binding ToRLiteralText, Mode=TwoWay}"
+                                                      LinkExpression="{Binding ToRLinkExpression, Mode=TwoWay}"
+                                                      UnitText="{Binding ToRUnit}"
+                                                      Candidates="{Binding ToRCandidates}"
+                                                      ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                      IsReadOnly="{Binding IsReadOnly}"
+                                                      HasValidationError="{Binding ToRHasError}"
+                                                      ValidationMessage="{Binding ToRErrorMessage}" />
+              </controls:ParameterFieldRow>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <controls:ParameterFieldRow Label="参考图像链接"
+                                    FieldKey="mImages"
+                                    HasError="{Binding ImageHasError}"
+                                    ValidationMessage="{Binding ImageErrorMessage}"
+                                    Margin="0,0,0,4">
+          <controls:DataLinkPickerBox x:Name="ImageLinkBox"
+                                      SelectedExpression="{Binding ImageLink, Mode=TwoWay}"
+                                      Candidates="{Binding ImageCandidates}"
+                                      ExpectedKinds="{Binding ExpectedImageKinds}"
+                                      IsReadOnly="{Binding IsReadOnly}"
+                                      DialogTitle="选择仿射变换参考图像链接" />
+        </controls:ParameterFieldRow>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ==================== 页签 2：point（可选待变换点与试算输出摘要） ==================== -->
+    <ScrollViewer x:Name="PointPage"
+                  Visibility="Collapsed"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel x:Name="PointPanel" Margin="12,8,12,14">
+        <TextBlock Text="待变换点（可选）" Style="{StaticResource AtSectionTitleStyle}" />
+        <TextBlock Text="配置待变换点后可额外输出 OutX / OutY（px）；mMapPointX 与 mMapPointY 必须同时配置或同时留空（“数据链接”占位表示未配置）。"
+                   Style="{StaticResource AtHintTextStyle}" />
+
+        <controls:ParameterFieldRow Label="待变换点 X"
+                                    FieldKey="mMapPointX"
+                                    HasError="{Binding MapPointXHasError}"
+                                    ValidationMessage="{Binding MapPointXErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:ParameterValueEditorControl x:Name="MapPointXEditor"
+                                                Mode="{Binding MapPointXMode, Mode=TwoWay}"
+                                                LiteralText="{Binding MapPointXLiteralText, Mode=TwoWay}"
+                                                LinkExpression="{Binding MapPointXLinkExpression, Mode=TwoWay}"
+                                                UnitText="px"
+                                                Candidates="{Binding MapPointXCandidates}"
+                                                ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                IsReadOnly="{Binding IsReadOnly}"
+                                                HasValidationError="{Binding MapPointXHasError}"
+                                                ValidationMessage="{Binding MapPointXErrorMessage}" />
+        </controls:ParameterFieldRow>
+
+        <controls:ParameterFieldRow Label="待变换点 Y"
+                                    FieldKey="mMapPointY"
+                                    HasError="{Binding MapPointYHasError}"
+                                    ValidationMessage="{Binding MapPointYErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:ParameterValueEditorControl x:Name="MapPointYEditor"
+                                                Mode="{Binding MapPointYMode, Mode=TwoWay}"
+                                                LiteralText="{Binding MapPointYLiteralText, Mode=TwoWay}"
+                                                LinkExpression="{Binding MapPointYLinkExpression, Mode=TwoWay}"
+                                                UnitText="px"
+                                                Candidates="{Binding MapPointYCandidates}"
+                                                ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                IsReadOnly="{Binding IsReadOnly}"
+                                                HasValidationError="{Binding MapPointYHasError}"
+                                                ValidationMessage="{Binding MapPointYErrorMessage}" />
+        </controls:ParameterFieldRow>
+
+        <Border x:Name="TrialSummaryCard" Style="{StaticResource AtCardStyle}">
+          <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left"
+                         Text="试算只读摘要"
+                         Style="{StaticResource AtSectionTitleStyle}"
+                         Margin="0" />
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding TrialStatusText}"
+                         FontSize="10.5"
+                         Foreground="{StaticResource Studio.Brush.Text2}"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="112" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="34" />
+              </Grid.ColumnDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="矩阵预览" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,4" VerticalAlignment="Top" />
+              <TextBlock x:Name="MatrixPreviewTextBlock"
+                         Grid.Row="0"
+                         Grid.Column="1"
+                         Grid.ColumnSpan="2"
+                         Text="{Binding MatrixPreviewText}"
+                         Style="{StaticResource AtReadOnlyValueStyle}"
+                         Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="试算 Matrix" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,4" VerticalAlignment="Top" />
+              <TextBlock x:Name="TrialMatrixTextBlock"
+                         Grid.Row="1"
+                         Grid.Column="1"
+                         Grid.ColumnSpan="2"
+                         Text="{Binding TrialMatrixText}"
+                         Style="{StaticResource AtReadOnlyValueStyle}"
+                         Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="OutX（输出 X）" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="OutXTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding OutXText}" Style="{StaticResource AtReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="px" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="OutY（输出 Y）" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="OutYTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding OutYText}" Style="{StaticResource AtReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="px" Style="{StaticResource AtInlineLabelStyle}" Margin="0,0,0,4" />
+            </Grid>
+            <TextBlock x:Name="TrialElapsedTextBlock"
+                       Text="{Binding TrialElapsedText}"
+                       FontFamily="Consolas"
+                       FontSize="10"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

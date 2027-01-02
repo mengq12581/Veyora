@@ -10,6 +10,7 @@ using Newtonsoft.Json.Linq;
 using Veyora.Core;
 using Veyora.Flow;
 using Veyora.Platform.Projects;
+using Veyora.Studio.Wpf.Managers;
 
 namespace Veyora.Studio.Wpf.Services
 {
@@ -17,9 +18,9 @@ namespace Veyora.Studio.Wpf.Services
     /// Studio 工程网关实现：直接适配内核 <see cref="ProjectSession{TStation}"/>（<c>TStation = JObject</c>），
     /// 不在界面层重复造 JSON/包格式。会话仅在切换成功后释放旧会话（含 .VY 解压资源根），
     /// 任何打开/升级/保存失败都会释放试探会话并完整保留当前工程、路径与资源根。
-    /// 未安装扩展时：含未识别工具、非空工站数据、未知顶层扩展键（studio.layout 之外）或 Studio 无法重新收集的
+    /// 未安装扩展时：含未识别工具、非空工站数据、未知顶层扩展键（studio.layout / studio.comms 之外）或 Studio 无法重新收集的
     /// 随包资源，均无法保证无损迁移/另存，进入只读保护（可安全查看，禁止升级/编辑/保存）；
-    /// 仅含 studio.layout 扩展的工程保持正常可编辑。
+    /// 仅含 studio.layout 与 studio.comms 扩展的工程保持正常可编辑。
     /// </summary>
     public sealed class StudioProjectSessionGateway : IStudioAsyncProjectGateway, IDisposable
     {
@@ -477,7 +478,7 @@ namespace Veyora.Studio.Wpf.Services
         /// <summary>
         /// 识别未安装扩展时无法确保无损往返的领域数据：
         /// 1) 未内置工具（如 6418 的 ScrewResult）或非空工站数据；
-        /// 2) 顶层 extensions 中除 studio.layout 之外的未知扩展键——Studio 不识别其语义，升级时无法改写其中的节点引用，
+        /// 2) 顶层 extensions 中除 studio.layout 与 studio.comms 之外的未知扩展键——Studio 不识别其语义，升级时无法改写其中的节点引用，
         ///    另存时也无法调用对应扩展收集其关联资源；
         /// 3) 打开 .VY 时资源根内存在节点/标定/已装扩展之外的文件——Studio 另存只会按已知引用重新收集资源，
         ///    这些文件会被静默丢弃。
@@ -563,7 +564,7 @@ namespace Veyora.Studio.Wpf.Services
             return true;
         }
 
-        /// <summary>收集顶层 extensions 中 Studio 不认识的扩展键（仅 studio.layout 属于 Studio 已知边界）。</summary>
+        /// <summary>收集顶层 extensions 中 Studio 不认识的扩展键（仅 studio.layout 与 studio.comms 属于 Studio 已知边界）。</summary>
         private static List<string> CollectUnknownExtensionKeys(ProjectDocument<JObject> document)
         {
             var keys = new List<string>();
@@ -574,7 +575,7 @@ namespace Veyora.Studio.Wpf.Services
 
             foreach (string key in document.Extensions.Keys)
             {
-                if (!string.Equals(key, StudioLayoutService.ExtensionKey, StringComparison.Ordinal))
+                if (!StudioKnownExtensionKeys.IsKnownStudioKey(key))
                 {
                     keys.Add(key);
                 }

@@ -11,7 +11,7 @@ namespace Veyora.Studio.Wpf.Editing.Flows
     /// <summary>
     /// Studio 流程页签管理服务（纯逻辑、零界面依赖）：重命名与删除流程时同步维护
     /// <c>extensions["studio.layout"].flows</c> 流程键，避免布局丢失或遗留孤儿键。
-    /// 会话级只读保护、内容级只读保护（未知工具 / 非空工站 / studio.layout 外未知顶层扩展键）、
+    /// 会话级只读保护、内容级只读保护（未知工具 / 非空工站 / studio.layout 与 studio.comms 外未知顶层扩展键）、
     /// 非法或冲突名称与唯一流程保护均以稳定错误码显式拒绝；任一步失败均完整回滚流程名、流程列表与扩展字典，
     /// 保证失败时文档零修改。
     /// </summary>
@@ -201,7 +201,7 @@ namespace Veyora.Studio.Wpf.Editing.Flows
 
         /// <summary>
         /// 识别与 Studio 只读保护一致的文档内未识别数据：未内置工具、非空工站数据、
-        /// studio.layout 之外的未知顶层扩展键；命中任意一项即只读保护。
+        /// studio.layout 与 studio.comms 之外的未知顶层扩展键；命中任意一项即只读保护。
         /// </summary>
         private static bool TryDescribeContentProtection(ProjectDocument<JObject> document, out string reason)
         {
@@ -252,7 +252,7 @@ namespace Veyora.Studio.Wpf.Editing.Flows
             {
                 foreach (string key in document.Extensions.Keys)
                 {
-                    if (!string.Equals(key, StudioLayoutService.ExtensionKey, StringComparison.Ordinal))
+                    if (!StudioKnownExtensionKeys.IsKnownStudioKey(key))
                     {
                         unknownExtensionKeys.Add(key);
                     }

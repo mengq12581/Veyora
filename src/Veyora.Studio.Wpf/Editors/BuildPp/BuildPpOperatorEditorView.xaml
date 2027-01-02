@@ -1,0 +1,222 @@
+<UserControl x:Class="Veyora.Studio.Wpf.Editors.BuildPp.BuildPpOperatorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veyora.Wpf.Common.Controls;assembly=Veyora.Wpf.Common"
+             FontFamily="Microsoft YaHei UI"
+             FontSize="12"
+             SnapsToDevicePixels="True"
+             ClipToBounds="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Veyora.Studio.Wpf;component/Themes/OperatorEditorTheme.xaml" />
+        <ResourceDictionary Source="/Veyora.Wpf.Common;component/Themes/Generic.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="BpSectionTitleStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Accent2}" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="BpHintTextStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+
+      <Style x:Key="BpCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="#FF1B2128" />
+        <Setter Property="BorderBrush" Value="{StaticResource Studio.Brush.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8,10,10" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
+
+      <Style x:Key="BpInlineLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text3}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <Style x:Key="BpReadOnlyValueStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Studio.Brush.Text}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Background="Transparent">
+    <!-- ==================== basic 页签：输入坐标与点点测量试算摘要 ==================== -->
+    <ScrollViewer x:Name="BasicPage"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
+      <StackPanel x:Name="BasicPanel" Margin="12,8,12,14">
+        <TextBlock Text="输入坐标与参考图像" Style="{StaticResource BpSectionTitleStyle}" />
+
+        <controls:ParameterFieldRow Label="参考图像链接"
+                                    FieldKey="mImages"
+                                    HasError="{Binding ImageHasError}"
+                                    ValidationMessage="{Binding ImageErrorMessage}"
+                                    Margin="0,0,0,8">
+          <controls:DataLinkPickerBox x:Name="ImageLinkBox"
+                                      SelectedExpression="{Binding ImageLink, Mode=TwoWay}"
+                                      Candidates="{Binding ImageCandidates}"
+                                      ExpectedKinds="{Binding ExpectedImageKinds}"
+                                      IsReadOnly="{Binding IsReadOnly}"
+                                      DialogTitle="选择点点构建参考图像链接" />
+        </controls:ParameterFieldRow>
+
+        <TextBlock Text="四个点坐标均为必填，单位 px（像素）；每个坐标可切换为直接值或上游数值链接。参考图像可选，仅用于画布联动显示。"
+                   Style="{StaticResource BpHintTextStyle}" />
+
+        <Border x:Name="PointsCard" Style="{StaticResource BpCardStyle}">
+          <StackPanel>
+            <controls:ParameterFieldRow Label="点 1 X"
+                                        FieldKey="mPointX1"
+                                        IsRequired="True"
+                                        HasError="{Binding PointX1HasError}"
+                                        ValidationMessage="{Binding PointX1ErrorMessage}"
+                                        Margin="0,0,0,8">
+              <controls:ParameterValueEditorControl x:Name="PointX1Editor"
+                                                    Mode="{Binding PointX1Mode, Mode=TwoWay}"
+                                                    LiteralText="{Binding PointX1LiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding PointX1LinkExpression, Mode=TwoWay}"
+                                                    UnitText="px"
+                                                    Candidates="{Binding PointX1Candidates}"
+                                                    ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                    IsReadOnly="{Binding IsReadOnly}"
+                                                    HasValidationError="{Binding PointX1HasError}"
+                                                    ValidationMessage="{Binding PointX1ErrorMessage}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="点 1 Y"
+                                        FieldKey="mPointY1"
+                                        IsRequired="True"
+                                        HasError="{Binding PointY1HasError}"
+                                        ValidationMessage="{Binding PointY1ErrorMessage}"
+                                        Margin="0,0,0,8">
+              <controls:ParameterValueEditorControl x:Name="PointY1Editor"
+                                                    Mode="{Binding PointY1Mode, Mode=TwoWay}"
+                                                    LiteralText="{Binding PointY1LiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding PointY1LinkExpression, Mode=TwoWay}"
+                                                    UnitText="px"
+                                                    Candidates="{Binding PointY1Candidates}"
+                                                    ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                    IsReadOnly="{Binding IsReadOnly}"
+                                                    HasValidationError="{Binding PointY1HasError}"
+                                                    ValidationMessage="{Binding PointY1ErrorMessage}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="点 2 X"
+                                        FieldKey="mPointX2"
+                                        IsRequired="True"
+                                        HasError="{Binding PointX2HasError}"
+                                        ValidationMessage="{Binding PointX2ErrorMessage}"
+                                        Margin="0,0,0,8">
+              <controls:ParameterValueEditorControl x:Name="PointX2Editor"
+                                                    Mode="{Binding PointX2Mode, Mode=TwoWay}"
+                                                    LiteralText="{Binding PointX2LiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding PointX2LinkExpression, Mode=TwoWay}"
+                                                    UnitText="px"
+                                                    Candidates="{Binding PointX2Candidates}"
+                                                    ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                    IsReadOnly="{Binding IsReadOnly}"
+                                                    HasValidationError="{Binding PointX2HasError}"
+                                                    ValidationMessage="{Binding PointX2ErrorMessage}" />
+            </controls:ParameterFieldRow>
+
+            <controls:ParameterFieldRow Label="点 2 Y"
+                                        FieldKey="mPointY2"
+                                        IsRequired="True"
+                                        HasError="{Binding PointY2HasError}"
+                                        ValidationMessage="{Binding PointY2ErrorMessage}">
+              <controls:ParameterValueEditorControl x:Name="PointY2Editor"
+                                                    Mode="{Binding PointY2Mode, Mode=TwoWay}"
+                                                    LiteralText="{Binding PointY2LiteralText, Mode=TwoWay}"
+                                                    LinkExpression="{Binding PointY2LinkExpression, Mode=TwoWay}"
+                                                    UnitText="px"
+                                                    Candidates="{Binding PointY2Candidates}"
+                                                    ExpectedKinds="{Binding ExpectedNumberKinds}"
+                                                    IsReadOnly="{Binding IsReadOnly}"
+                                                    HasValidationError="{Binding PointY2HasError}"
+                                                    ValidationMessage="{Binding PointY2ErrorMessage}" />
+            </controls:ParameterFieldRow>
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="TrialSummaryCard" Style="{StaticResource BpCardStyle}">
+          <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left"
+                         Text="试算只读摘要"
+                         Style="{StaticResource BpSectionTitleStyle}"
+                         Margin="0" />
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding TrialStatusText}"
+                         FontSize="10.5"
+                         Foreground="{StaticResource Studio.Brush.Text2}"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="40" />
+              </Grid.ColumnDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="MidX（中点 X）" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="MidXTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding MidXText}" Style="{StaticResource BpReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="px" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="MidY（中点 Y）" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="MidYTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding MidYText}" Style="{StaticResource BpReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="px" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="DeltaX（X 差）" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="DeltaXTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding DeltaXText}" Style="{StaticResource BpReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="px" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="DeltaY（Y 差）" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="DeltaYTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding DeltaYText}" Style="{StaticResource BpReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="px" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="Distance（距离）" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="DistanceTextBlock" Grid.Row="4" Grid.Column="1" Text="{Binding DistanceText}" Style="{StaticResource BpReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="4" Grid.Column="2" Text="px" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="5" Grid.Column="0" Text="AngleRad（弧度）" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+              <TextBlock x:Name="AngleRadTextBlock" Grid.Row="5" Grid.Column="1" Text="{Binding AngleRadText}" Style="{StaticResource BpReadOnlyValueStyle}" Margin="0,0,0,4" />
+              <TextBlock Grid.Row="5" Grid.Column="2" Text="rad" Style="{StaticResource BpInlineLabelStyle}" Margin="0,0,0,4" />
+
+              <TextBlock Grid.Row="6" Grid.Column="0" Text="AngleDeg（角度）" Style="{StaticResource BpInlineLabelStyle}" />
+              <TextBlock x:Name="AngleDegTextBlock" Grid.Row="6" Grid.Column="1" Text="{Binding AngleDegText}" Style="{StaticResource BpReadOnlyValueStyle}" />
+              <TextBlock Grid.Row="6" Grid.Column="2" Text="deg" Style="{StaticResource BpInlineLabelStyle}" />
+            </Grid>
+            <TextBlock x:Name="TrialElapsedTextBlock"
+                       Text="{Binding TrialElapsedText}"
+                       FontFamily="Consolas"
+                       FontSize="10"
+                       Foreground="{StaticResource Studio.Brush.Text3}"
+                       Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

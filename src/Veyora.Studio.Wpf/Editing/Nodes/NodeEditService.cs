@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 
 using Veyora.Core;
 using Veyora.Flow;
+using Veyora.Studio.Wpf.Services;
 
 namespace Veyora.Studio.Wpf.Editing.Nodes
 {
@@ -756,7 +757,7 @@ namespace Veyora.Studio.Wpf.Editing.Nodes
             return null;
         }
 
-        /// <summary>识别与 Studio 只读保护一致的文档内数据：未知工具、非空工站数据、studio.layout 之外未知扩展键。</summary>
+        /// <summary>识别与 Studio 只读保护一致的文档内数据：未知工具、非空工站数据、studio.layout / studio.comms 之外未知扩展键。</summary>
         private static EditBlock CheckDocumentProtection(ProjectDocument<JObject> document)
         {
             var unknownTools = new List<string>();
@@ -797,7 +798,7 @@ namespace Veyora.Studio.Wpf.Editing.Nodes
             {
                 foreach (string key in document.Extensions.Keys)
                 {
-                    if (!string.Equals(key, StudioLayoutService.ExtensionKey, StringComparison.Ordinal))
+                    if (!StudioKnownExtensionKeys.IsKnownStudioKey(key))
                     {
                         unknownExtensions.Add(key);
                     }

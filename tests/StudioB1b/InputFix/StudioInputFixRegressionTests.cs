@@ -16,6 +16,7 @@ using Veyora.Studio.Wpf.Controls;
 using Veyora.Studio.Wpf.Editing.Drop;
 using Veyora.Studio.Wpf.Editing.Links;
 using Veyora.Studio.Wpf.Editing.Nodes;
+using Veyora.Studio.Wpf.Managers;
 using Veyora.Studio.Wpf.Services;
 using Veyora.Studio.Wpf.ViewModels;
 
@@ -204,6 +205,24 @@ namespace Veyora.Studio.B1b.Tests
             public string ShowSelectFolderDialog(string initialDirectory)
             {
                 return null;
+            }
+
+            public bool ShowCameraManager(CameraManagerRequest request, out IReadOnlyList<ProjectCameraConfig> updatedCameras)
+            {
+                updatedCameras = null;
+                return false;
+            }
+
+            public bool ShowCommsManager(CommsManagerRequest request, out JObject updatedCommsExtension)
+            {
+                updatedCommsExtension = null;
+                return false;
+            }
+
+            public bool ShowVariableManager(VariableManagerRequest request, out VariableTableSnapshot updatedVariables)
+            {
+                updatedVariables = null;
+                return false;
             }
         }
 
